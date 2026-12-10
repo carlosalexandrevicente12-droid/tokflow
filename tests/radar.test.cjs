@@ -1,0 +1,72 @@
+// Testes sintéticos isolados: não são dados reais nem aparecem no Radar.
+// Executar na raiz: node tests/radar.test.cjs
+const fs=require('node:fs');
+const path=require('node:path');
+async function runTests(source,html,URLImpl){
+  let count=0;
+  const check=(ok,label)=>{if(!ok)throw Error(label);count++;};
+  class Node{
+    constructor(tag='div'){this.tag=tag;this.value='';this.textContent='';this.innerHTML='';this.children=[];this.style={};this.events={};this.classList={toggle(){},add(){},remove(){}};}
+    addEventListener(k,v){this.events[k]=v;}
+    append(...nodes){this.children.push(...nodes);}
+    appendChild(n){this.append(n);return n;}
+    replaceChildren(...nodes){this.children=nodes;this.textContent='';}
+    setAttribute(){} reset(){} focus(){} scrollIntoView(){}
+  }
+  const nodes=new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Node()]));
+  check(nodes.size===[...html.matchAll(/\bid="([^"]+)"/g)].length,'IDs duplicados');
+  check([...source.matchAll(/\$\('([^']+)'\)/g)].every(m=>nodes.has(m[1])),'IDs faltantes');
+  nodes.get('library-filter').value='all';nodes.get('chart-scope').value='all';
+  const doc={getElementById:id=>{if(!nodes.has(id))throw Error('ID ausente '+id);return nodes.get(id);},createElement:tag=>new Node(tag)};
+  const storage=new Map(), local={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)};
+  function Opt(label,value){this.textContent=label;this.value=value;}
+  const mockURL=URLImpl||class{constructor(raw){const m=String(raw).match(/^(https?):\/\/([^/]+)(\/.*)?$/);if(!m)throw Error('URL');this.protocol=m[1]+':';this.hostname=m[2];this.href=raw;}};
+  let fetchFail=false;
+  const mockFetch=async url=>{if(fetchFail)throw Error('CORS');if(!url.startsWith('https://www.tiktok.com/oembed?url='))throw Error('Fonte inválida');return {ok:true,json:async()=>({provider_name:'TikTok',title:'<script>teste</script>',author_name:'Criador de teste'})};};
+  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);\s*$/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,tracks};})();');
+  const api=new Function('document','window','localStorage','Option','URL','fetch','AbortController','setTimeout','clearTimeout',instrumented)(doc,{addEventListener(){}},local,Opt,mockURL,mockFetch,class{abort(){}},()=>0,()=>{});
+  check(nodes.get('suggestions').textContent.includes('Dados insuficientes'),'estado inicial');
+  check(api.officialVideo('https://www.tiktok.com/@x/video/1234567890?foo=1').id==='1234567890','URL oficial');
+  check(api.officialVideo('https://www.tiktok.com.example.org/@x/video/1234567890')===null,'domínio falso');
+  nodes.get('official-links').value='https://www.tiktok.com/@x/video/1234567890\nhttps://www.tiktok.com/@x/video/1234567890?x=1';
+  await api.officialSearch();
+  check(nodes.get('official-results').children.length===1,'deduplicação descoberta');
+  check(nodes.get('official-results').children[0].children[0].textContent==='<script>teste</script>','metadados exibidos como texto');
+  fetchFail=true;await api.officialSearch();
+  check(nodes.get('official-results').children[0].children[1].textContent.includes('indisponíveis'),'falha de rede explícita');
+  const post=(i,format)=>({url:'https://www.tiktok.com/@x/video/'+String(1234567890+i),published:'2025-01-01',measured:'2025-01-03',format,visual:'teste',views:100,likes:10,comments:2,shares:2,retention:40});
+  check(api.normalizePost({...post(0,'a'),retention:''})===null,'métrica ausente');
+  check(api.normalizePost({...post(0,'a'),published:'2025-02-30'})===null,'data inválida');
+  check(api.daily(api.normalizePost(post(0,'a'))).views===50,'views/dia');
+  check(api.daily(api.normalizePost(post(0,'a'))).engagement===7,'engajamento/dia');
+  check(api.daily(api.normalizePost({...post(0,'a'),measured:'2025-01-01'})).days===1,'idade mínima');
+  const hist={genre:'Tech House',vocal:'yes',posts:Array.from({length:6},(_,i)=>post(i,i<3?'a':'b'))};
+  const candidate={title:'teste',status:'new',genre:'Tech House',vocal:'yes',verifiedTikTok:true,url:'https://www.tiktok.com/music/test-123',duration:90};
+  check(api.recommendations([{...hist,posts:hist.posts.slice(0,5)},candidate]).items.length===0,'amostra insuficiente');
+  check(api.recommendations([hist,candidate]).items.length===1,'sugestão válida');
+  check(api.recommendations([hist,{...candidate,duration:181}]).items.length===0,'duração inválida');
+  check(api.recommendations([hist,{...candidate,vocal:'unknown'}]).items.length===0,'vocal desconhecido');
+  check(api.recommendations([hist,{...candidate,posts:[post(8,'a')]}]).items.length===0,'não inédita');
+  check(api.recommendations([{...hist,posts:[...hist.posts.slice(0,3),...hist.posts.slice(0,3)]},candidate]).items.length===0,'posts duplicados não contam');
+  check(api.validDuration('60.5')===null&&api.validDuration('90')===90,'duração inteira');
+  check(JSON.stringify(api.chartScale([0,25,100]))==='[0,25,100]'&&JSON.stringify(api.chartScale([0,0]))==='[0,0]','escala gráfica');
+  const normalized=api.normalizeImport({...candidate,posts:hist.posts});
+  check(normalized.posts.length===6,'JSON mantém publicações');
+  const csv='title;artist;duration;verifiedTikTok;posts\n'+['teste','artista',90,true,JSON.stringify(hist.posts)].map(api.csvCell).join(';');
+  check(api.normalizeImport(api.parseCsv(csv)[0]).posts.length===6,'CSV mantém publicações');
+  check(api.normalizeImport({title:'antiga',analysis:{bassPct:20,bpm:null}}).analysis.bpm===null,'JSON legado mantém BPM indeterminado');
+  // Exercita formulário e persistência efetiva no DOM simulado.
+  nodes.get('track-title').value='Faixa de teste';nodes.get('track-url').value='https://www.tiktok.com/music/test-123';
+  nodes.get('track-status').value='new';nodes.get('track-genre').value='Tech House';nodes.get('track-vocal').value='yes';
+  api.saveTrack();
+  check(api.tracks.length===1&&JSON.parse(storage.get('xand-music-radar-v1')).length===1,'salvar música');
+  nodes.get('post-track').value=api.tracks[0].id;
+  for(const [k,v] of Object.entries(post(0,'a')))nodes.get('post-'+k).value=String(v);
+  nodes.get('post-form').events.submit({preventDefault(){}});
+  check(api.tracks[0].posts.length===1&&api.tracks[0].status==='used','vínculo e estado publicado');
+  check(nodes.get('chart-views').children.length===1&&nodes.get('chart-engagement').children.length===1,'gráficos renderizados');
+  check(JSON.parse(storage.get('xand-music-radar-v1'))[0].posts.length===1,'posts persistidos');
+  return count;
+}
+const root=path.join(__dirname,'..');
+runTests(fs.readFileSync(path.join(root,'radar-lab.js'),'utf8'),fs.readFileSync(path.join(root,'radar-lab.html'),'utf8'),URL).then(n=>console.log(n+' verificações aprovadas')).catch(e=>{console.error(e);process.exitCode=1;});
