@@ -164,7 +164,7 @@
     counted.forEach(t=>{const genre=t.genre||'Não classificado';byGenre.set(genre,(byGenre.get(genre)||0)+1);});
     $('genre-breakdown').innerHTML=byGenre.size ? Array.from(byGenre).sort((a,b)=>b[1]-a[1]).map(([name,n])=>'<div class="genre-row"><span>'+escapeText(name)+'</span><strong>'+showNumber(n)+'</strong></div>').join('') : 'Nenhuma visualização cadastrada.';
     $('save-capture').disabled=!(selected() && captured.sec>=8);
-    renderPosts();renderSuggestions();
+    renderPosts();renderSuggestions();renderCharts();
   }
   function onLibraryClick(event) {
     const button=event.target.closest('button[data-action]'); if(!button)return;
@@ -537,7 +537,7 @@
       const select=document.createElement('button');select.type='button';select.className='mini-btn';select.textContent='Selecionar';select.onclick=()=>chooseRecord(item.t.id);copy.append(title,why);row.append(copy,select);out.append(row);
     }
   }
-  $('post-track').addEventListener('change',()=>{clearPost();renderPosts();});
+  $('post-track').addEventListener('change',()=>{clearPost();renderPosts();renderCharts();});
   $('post-reset').addEventListener('click',clearPost);
   $('post-form').addEventListener('submit',event=>{
     event.preventDefault();const t=tracks.find(x=>x.id===$('post-track').value);
@@ -552,6 +552,35 @@
     clearPost();render();setMessage('post-msg','Publicação salva. Música marcada como já publicada.');
   });
   clearPost();
+
+  // Gráficos acessíveis: os valores exatos acompanham barras proporcionais.
+  function chartScale(values){const max=Math.max(0,...values);return values.map(v=>max>0?100*v/max:0);}
+  function renderCharts(){
+    const scope=$('chart-scope').value, id=$('post-track').value;
+    const rows=[],seen=new Set();
+    for(const t of tracks){
+      if(scope==='selected'&&t.id!==id)continue;
+      for(const raw of Array.isArray(t.posts)?t.posts:[]){
+        const p=normalizePost(raw);if(!p||seen.has(p.id))continue;seen.add(p.id);
+        rows.push({p,t,d:daily(p)});
+      }
+    }
+    for(const metric of ['views','engagement']){
+      const out=$('chart-'+metric);out.replaceChildren();
+      if(!rows.length){out.textContent='Sem publicações com métricas completas.';continue;}
+      const sorted=rows.slice().sort((a,b)=>b.d[metric]-a.d[metric]);
+      const widths=chartScale(sorted.map(row=>row.d[metric]));
+      sorted.forEach((row,i)=>{
+        const el=document.createElement('div');el.className='comparison-row';
+        const label=document.createElement('div');label.className='comparison-label';
+        const name=document.createElement('span');name.textContent=row.t.title+' · '+row.p.format+' · '+row.p.visual+' · '+row.p.published;
+        const value=document.createElement('strong');value.textContent=showNumber(Math.round(row.d[metric]*100)/100);
+        const bar=document.createElement('div');bar.className='comparison-bar';bar.setAttribute('aria-hidden','true');
+        const fill=document.createElement('div');fill.style.width=widths[i]+'%';bar.append(fill);label.append(name,value);el.append(label,bar);out.append(el);
+      });
+    }
+  }
+  $('chart-scope').addEventListener('change',renderCharts);
   $('search-button').addEventListener('click',explore);
   $('add-track').addEventListener('click',saveTrack);
   $('new-track').addEventListener('click',resetForm);
