@@ -118,10 +118,13 @@
       setMessage('track-status-msg','Esta música já está cadastrada. Selecione-a na biblioteca para editar.',true);
       return;
     }
+    const previousTracks=tracks.slice(), previousId=selectedId;
+    let previousItem=null;
     if (selectedId) {
       const item=selected(); if(!item) return;
       if(Array.isArray(item.posts)&&item.posts.length){data.status='used';$('track-status').value='used';}
-      Object.assign(item,data,{updatedAt:new Date().toISOString()});
+      previousItem={...item};
+      tracks=tracks.map(t=>t.id===selectedId?{...t,...data,updatedAt:new Date().toISOString()}:t);
     } else {
       const item={id:makeId(),...data,createdAt:new Date().toISOString(),analysis:null};
       tracks.unshift(item); selectedId=item.id;
@@ -131,6 +134,10 @@
       $('open-track').disabled=!data.url;
       setMessage('track-status-msg','Música salva na biblioteca local.');
       render();
+    }else{
+      tracks=previousTracks;selectedId=previousId;
+      if(previousItem)$('track-status').value=previousItem.status;
+      setMessage('track-status-msg','Falha ao salvar. Os registros anteriores foram preservados.',true);
     }
   }
   function render() {
@@ -174,9 +181,11 @@
     if(button.dataset.action==='select') chooseRecord(item.id);
     if(button.dataset.action==='open' && cleanUrl(item.url)) window.open(cleanUrl(item.url),'_blank','noopener,noreferrer');
     if(button.dataset.action==='delete' && confirm('Excluir "'+item.title+'" e seus registros de publicações da biblioteca local?')) {
+      const previous=tracks;
       tracks=tracks.filter(t=>t.id!==item.id);
+      if(!persist()){tracks=previous;return;}
       if(selectedId===item.id) resetForm();
-      persist();render();setMessage('library-msg','Registro removido. O vídeo do TikTok não foi apagado.');
+      render();setMessage('library-msg','Registro removido. O vídeo do TikTok não foi apagado.');
     }
   }
   function explore() {
@@ -266,6 +275,7 @@
       const content=await file.text();
       const objects=file.name.toLowerCase().endsWith('.json')?JSON.parse(content):parseCsv(content);
       if(!Array.isArray(objects))throw new Error('O conteúdo deve ser uma lista de registros.');
+      const previous=tracks.slice();
       let count=0;
       for(const item of objects.slice(0,5000)){
         const normalized=normalizeImport(item);if(!normalized)continue;
@@ -278,7 +288,8 @@
         if(normalized.posts.length)normalized.status='used';
         tracks.push(normalized);count++;
       }
-      persist();render();
+      if(!persist()){tracks=previous;return;}
+      render();
       setMessage('library-msg',count+' música(s) importada(s). Duplicatas não foram adicionadas.');
     }catch(err){setMessage('library-msg','Erro na importação: '+String(err.message||err),true);}
     finally{event.target.value='';}
@@ -420,8 +431,10 @@
     if(captured.sec<8 || captured.frames<=20 || captured.bassPct===null){
       setMessage('capture-status','Reproduza pelo menos 8 segundos de áudio audível antes de salvar.',true);return;
     }
+    const previous=record.analysis;
     record.analysis={bpm:captured.bpm,bassPct:captured.bassPct,db:Math.round(captured.db),seconds:captured.sec,capturedAt:new Date().toISOString(),method:'Web Audio / getDisplayMedia'};
-    persist();render();
+    if(!persist()){record.analysis=previous;setMessage('capture-status','Não foi possível salvar as medições.',true);return;}
+    render();
     setMessage('capture-status','Medições vinculadas a "'+record.title+'". São estimativas, não identificação automática do gênero.');
   }
 
