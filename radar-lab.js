@@ -414,6 +414,48 @@
     persist();render();
     setMessage('capture-status','Medições vinculadas a "'+record.title+'". São estimativas, não identificação automática do gênero.');
   }
+
+  // Descoberta por URL pública: sem scraping, sem ranking presumido.
+  function officialVideo(raw){
+  const m=String(raw).trim().match(/^https:\/\/(?:www\.)?tiktok\.com\/(@[\w.]+\/video\/(\d{10,25}))\/?(?:[?#][^\s]*)?$/i);
+  return m?{id:m[2],url:'https://www.tiktok.com/'+m[1]}:null;
+}
+  async function officialSearch() {
+    const button=$('official-search'), output=$('official-results');
+    const raw=$('official-links').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+    const videos=[...new Map(raw.map(officialVideo).filter(Boolean).map(v=>[v.id,v])).values()].slice(0,10);
+    output.replaceChildren();
+    if(!videos.length){setMessage('official-status','Nenhum link completo de vídeo válido. Não há resultados oficiais para exibir.',true);return;}
+    button.disabled=true;
+    setMessage('official-status','Consultando oEmbed oficial…');
+    try {
+      let confirmed=0;
+      await Promise.all(videos.map(async v=>{
+        const card=document.createElement('article');card.className='panel';
+        const heading=document.createElement('h4');heading.textContent='Vídeo '+v.id;
+        const info=document.createElement('p');info.className='fineprint';info.textContent='Metadados ainda não confirmados.';
+        const player=document.createElement('iframe');player.title='Player oficial TikTok '+v.id;
+        player.src='https://www.tiktok.com/player/v1/'+v.id+'?music_info=1&description=1&autoplay=0&rel=0';
+        player.loading='lazy';player.referrerPolicy='strict-origin-when-cross-origin';
+        player.style.cssText='width:100%;max-width:340px;height:590px;border:0;display:block;margin:12px 0';
+        player.allow='fullscreen; encrypted-media';player.allowFullscreen=true;
+        const use=document.createElement('button');use.type='button';use.className='btn outline';use.textContent='Cadastrar som manualmente';
+        use.addEventListener('click',()=>{resetForm();$('track-url').value=v.url; $('track-title').focus();$('laboratorio').scrollIntoView({block:'start'});});
+        card.append(heading,info,player,use);output.append(card);
+        const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),5000);
+        try {
+          const response=await fetch('https://www.tiktok.com/oembed?url='+encodeURIComponent(v.url),{signal:controller.signal,credentials:'omit'});
+          if(!response.ok)throw Error('HTTP '+response.status);
+          const data=await response.json();
+          if(data.provider_name!=='TikTok'||typeof data.title!=='string')throw Error('Resposta não reconhecida');
+          heading.textContent=data.title||'Vídeo público TikTok';info.textContent='Criador do vídeo: '+(data.author_name||'não informado')+' · Fonte: TikTok oEmbed. Música, artista, gênero e métricas não confirmados.';confirmed++;
+        } catch {info.textContent='Metadados indisponíveis (rede, CORS ou vídeo restrito). O player pode funcionar; confirme o som nele. Nenhum dado foi inventado.';}
+        finally{clearTimeout(timer);}
+      }));
+      setMessage('official-status',confirmed+' de '+videos.length+' vídeo(s) com metadados confirmados; '+videos.length+' player(s) solicitado(s). Não é ranking. '+(raw.length>videos.length?'Links inválidos, repetidos ou acima do limite foram ignorados.':''));
+    }finally{button.disabled=false;}
+  }
+  $('official-search').addEventListener('click',officialSearch);
   $('search-button').addEventListener('click',explore);
   $('add-track').addEventListener('click',saveTrack);
   $('new-track').addEventListener('click',resetForm);
