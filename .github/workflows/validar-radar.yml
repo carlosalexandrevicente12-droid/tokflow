@@ -1,0 +1,26 @@
+name: Validar XAND Music Radar
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sintaxe e testes unitários
+        run: |
+          node --check radar-lab.js
+          node tests/radar.test.cjs
+      - name: Instalar navegador de teste
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Testes no Chromium
+        run: node tests/radar.browser.cjs
