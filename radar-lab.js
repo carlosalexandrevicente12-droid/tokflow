@@ -73,7 +73,8 @@
       vocal:$('track-vocal').value,
       status:$('track-status').value,
       views:getInt($('track-views').value),
-      notes:$('track-notes').value.trim().slice(0,1000)
+      notes:$('track-notes').value.trim().slice(0,1000),
+      duration:getInt($('track-duration').value),verifiedTikTok:$('track-verified').value==='yes' && Boolean(url)
     };
   }
   function fillForm(record) {
@@ -85,6 +86,8 @@
     $('track-status').value=record ? record.status||'new' : 'new';
     $('track-views').value=record && record.views!==null && record.views!==undefined ? record.views : '';
     $('track-notes').value=record ? record.notes||'' : '';
+    $('track-duration').value=record?.duration??'';
+    $('track-verified').value=record?.verifiedTikTok?'yes':'no';
     $('open-track').disabled=!(record && cleanUrl(record.url));
     $('save-capture').disabled=!(record && captured.sec>=8);
   }
@@ -161,13 +164,14 @@
     counted.forEach(t=>{const genre=t.genre||'Não classificado';byGenre.set(genre,(byGenre.get(genre)||0)+1);});
     $('genre-breakdown').innerHTML=byGenre.size ? Array.from(byGenre).sort((a,b)=>b[1]-a[1]).map(([name,n])=>'<div class="genre-row"><span>'+escapeText(name)+'</span><strong>'+showNumber(n)+'</strong></div>').join('') : 'Nenhuma visualização cadastrada.';
     $('save-capture').disabled=!(selected() && captured.sec>=8);
+    renderPosts();renderSuggestions();
   }
   function onLibraryClick(event) {
     const button=event.target.closest('button[data-action]'); if(!button)return;
     const item=tracks.find(t=>t.id===button.dataset.id);if(!item)return;
     if(button.dataset.action==='select') chooseRecord(item.id);
     if(button.dataset.action==='open' && cleanUrl(item.url)) window.open(cleanUrl(item.url),'_blank','noopener,noreferrer');
-    if(button.dataset.action==='delete' && confirm('Excluir "'+item.title+'" da biblioteca local?')) {
+    if(button.dataset.action==='delete' && confirm('Excluir "'+item.title+'" e seus registros de publicações da biblioteca local?')) {
       tracks=tracks.filter(t=>t.id!==item.id);
       if(selectedId===item.id) resetForm();
       persist();render();setMessage('library-msg','Registro removido. O vídeo do TikTok não foi apagado.');
@@ -190,9 +194,9 @@
     return '"'+String(value===null || value===undefined?'':value).replace(/"/g,'""')+'"';
   }
   function exportCsv() {
-    const fields=['title','artist','url','genre','vocal','status','views','notes','bpm','bassPct'];
+    const fields=['title','artist','url','genre','vocal','status','views','notes','bpm','bassPct','duration','verifiedTikTok','posts'];
     const rows=[fields.join(';')];
-    for(const t of tracks) rows.push(fields.map(k=>csvCell(k==='bpm'||k==='bassPct'?(t.analysis?t.analysis[k]:''):t[k])).join(';'));
+    for(const t of tracks) rows.push(fields.map(k=>csvCell(k==='bpm'||k==='bassPct'?(t.analysis?t.analysis[k]:''):k==='posts'?JSON.stringify(t.posts||[]):t[k])).join(';'));
     downloadFile('xand-music-radar.csv','\ufeff'+rows.join('\r\n'),'text/csv;charset=utf-8');
   }
   function parseCsv(source) {
@@ -221,7 +225,7 @@
       vocal:['vocal','voz'],
       status:['status','situacao','estado'],
       views:['views','visualizacoes','visualizacoes totais','visualizacoes de video'],
-      notes:['notes','observacoes','descricao','description']
+      notes:['notes','observacoes','descricao','description'],duration:['duration'],verifiedTikTok:['verifiedtiktok'],posts:['posts'],bpm:['bpm'],bassPct:['basspct']
     };
     return rows.map(values=>{
       const record={};
@@ -244,12 +248,13 @@
       status:Object.keys(STATUS).includes(status)?status:(status.includes('publicad')||status.includes('usad'))?'used':'new',
       views:getInt(input.views),
       notes:String(input.notes||'').slice(0,1000),
+      duration:getInt(input.duration),verifiedTikTok:(input.verifiedTikTok===true||input.verifiedTikTok==='true')&&Boolean(cleanUrl(input.url)),posts:importPosts(input.posts),
       createdAt:new Date().toISOString(),
       analysis:input.analysis && typeof input.analysis==='object' && Number.isFinite(Number(input.analysis.bassPct)) ? {
         bpm:Number.isFinite(Number(input.analysis.bpm))?Number(input.analysis.bpm):null,
         bassPct:Number(input.analysis.bassPct),db:Number(input.analysis.db)||null,
         seconds:Number(input.analysis.seconds)||0
-      } : null
+      } : input.bassPct!==''&&input.bassPct!=null&&Number.isFinite(Number(input.bassPct))?{bpm:input.bpm===''||input.bpm==null?null:Number(input.bpm),bassPct:Number(input.bassPct),db:null,seconds:0}:null
     };
   }
   async function importFile(event) {
@@ -266,6 +271,8 @@
             ((t.title||'').toLocaleLowerCase('pt-BR')===normalized.title.toLocaleLowerCase('pt-BR') &&
              (t.artist||'').toLocaleLowerCase('pt-BR')===normalized.artist.toLocaleLowerCase('pt-BR')));
         if(exists)continue;
+        const known=new Set(tracks.flatMap(t=>(Array.isArray(t.posts)?t.posts:[]).map(p=>p.id)));
+        normalized.posts=normalized.posts.filter(p=>!known.has(p.id));
         tracks.push(normalized);count++;
       }
       persist();render();
@@ -456,6 +463,95 @@
     }finally{button.disabled=false;}
   }
   $('official-search').addEventListener('click',officialSearch);
+
+  // Publicações pertencem ao áudio; campos incompletos não contam como evidência.
+  function normalizePost(p){
+  if(!p||typeof p!=='object')return null;
+  const str=(v,n)=>String(v??'').trim().slice(0,n);
+  const url=str(p.url,300), match=url.match(/^https:\/\/(?:www\.)?tiktok\.com\/(@[\w.]+\/video\/(\d{10,25}))\/?(?:[?#][^\s]*)?$/i);
+  const date=v=>{const s=str(v,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return '';const d=new Date(s+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s?s:'';};
+  const n=(v,max=Number.MAX_SAFE_INTEGER)=>v===null||v===undefined||String(v).trim()===''?null:Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=max?Number(v):null;
+  const published=date(p.published), measured=date(p.measured), format=str(p.format,80).toLocaleLowerCase('pt-BR'), visual=str(p.visual,300);
+  if(!match||!published||!measured||measured<published||measured>new Date().toISOString().slice(0,10)||!format||!visual)return null;
+  const views=n(p.views), likes=n(p.likes), comments=n(p.comments), shares=n(p.shares), retention=n(p.retention,100);
+  if(![views,likes,comments,shares].every(Number.isSafeInteger)||retention===null)return null;
+  return {id:match[2],url:'https://www.tiktok.com/'+match[1],published,measured,format,visual,views,likes,comments,shares,retention};
+}
+  function daily(p){
+  const days=Math.max(1,(Date.parse(p.measured)-Date.parse(p.published))/86400000);
+  return {days,views:p.views/days,engagement:(p.likes+p.comments+p.shares)/days};
+}
+  function recommendations(tracks){
+  const groups=new Map(), seen=new Set(), published=[];
+  for(const t of tracks)for(const raw of Array.isArray(t.posts)?t.posts:[]){
+    const p=normalizePost(raw);if(!p||seen.has(p.id))continue;seen.add(p.id);
+    const row={t,p,d:daily(p)};published.push(row);
+    const group=groups.get(p.format)||[];group.push(row);groups.set(p.format,group);
+  }
+  const eligible=[...groups].filter(([,rows])=>rows.length>=3);
+  if(eligible.length<2)return {eligible:eligible.length,items:[]};
+  const median=arr=>{const s=arr.slice().sort((a,b)=>a-b),i=Math.floor(s.length/2);return s.length%2?s[i]:(s[i-1]+s[i])/2;};
+  const items=[];
+  for(const t of tracks){
+    if(t.status!=='new'||(t.posts||[]).length||!t.verifiedTikTok||!t.url||!Number.isFinite(t.duration)||t.duration<60||t.duration>180||!t.genre||!['yes','no'].includes(t.vocal))continue;
+    // Evidência específica: mesmo gênero e vocal, em formato com amostra mínima.
+    const options=eligible.map(([format,rows])=>({format,rows:rows.filter(x=>x.t.genre===t.genre&&x.t.vocal===t.vocal)})).filter(x=>x.rows.length>=3).map(x=>({format:x.format,count:x.rows.length,views:median(x.rows.map(y=>y.d.views)),engagement:median(x.rows.map(y=>y.d.engagement)),retention:median(x.rows.map(y=>y.p.retention))})).sort((a,b)=>b.views-a.views||b.engagement-a.engagement||b.retention-a.retention);
+    if(options.length)items.push({t,...options[0]});
+  }
+  items.sort((a,b)=>b.views-a.views||b.engagement-a.engagement||b.retention-a.retention);
+  return {eligible:eligible.length,items};
+}
+  function importPosts(raw){
+    try{const values=typeof raw==='string'?JSON.parse(raw||'[]'):raw;const seen=new Set();return (Array.isArray(values)?values:[]).slice(0,1000).map(normalizePost).filter(p=>{if(!p||seen.has(p.id))return false;seen.add(p.id);return true;});}catch{return [];}
+  }
+  const postFields=['url','published','measured','format','visual','views','retention','likes','comments','shares'];
+  function clearPost(){ $('post-form').reset();$('post-measured').value=new Date().toISOString().slice(0,10); }
+  function renderPosts(){
+    const picker=$('post-track'), prior=picker.value;
+    picker.replaceChildren(new Option('Selecione uma música',''),...tracks.map(t=>new Option(t.title,t.id)));
+    picker.value=tracks.some(t=>t.id===prior)?prior:'';
+    const t=tracks.find(t=>t.id===picker.value);
+    const posts=(Array.isArray(t?.posts)?t.posts:[]).map(normalizePost).filter(Boolean);
+    const out=$('post-list');out.replaceChildren();
+    if(!posts.length)out.textContent='Nenhuma publicação vinculada à música selecionada.';
+    for(const p of posts){
+      const row=document.createElement('article');row.className='library-entry';
+      const copy=document.createElement('div');const title=document.createElement('h4');title.textContent=p.format+' — '+p.visual;
+      const detail=document.createElement('p');const d=daily(p);
+      detail.textContent=p.published+' · coleta '+p.measured+' · '+showNumber(p.views)+' views · '+showNumber(p.retention)+'% retenção · '+showNumber(Math.round(d.views))+' views/dia · '+showNumber(Math.round(d.engagement))+' eng./dia';
+      const link=document.createElement('a');link.href=p.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Post original ↗';copy.append(title,detail,link);
+      const actions=document.createElement('div');actions.className='entry-actions';
+      const edit=document.createElement('button');edit.className='mini-btn';edit.type='button';edit.textContent='Editar';edit.onclick=()=>{for(const k of postFields)$('post-'+k).value=p[k];$('post-url').focus();};
+      const del=document.createElement('button');del.className='mini-btn danger';del.type='button';del.textContent='Excluir';del.onclick=()=>{if(!confirm('Remover apenas este registro local?'))return;const old=t.posts;t.posts=old.filter(x=>x.id!==p.id);if(!persist()){t.posts=old;return;}clearPost();render();};
+      actions.append(edit,del);row.append(copy,actions);out.append(row);
+    }
+  }
+  function renderSuggestions(){
+    const out=$('suggestions'), result=recommendations(tracks);out.replaceChildren();
+    if(result.eligible<2){out.textContent='Dados insuficientes: '+result.eligible+' de 2 formatos com pelo menos 3 publicações completas.';return;}
+    if(!result.items.length){out.textContent='Amostra mínima atingida, mas nenhuma inédita confirmada de 60–180 s tem evidência suficiente (3 posts do mesmo gênero e vocal em um formato).';return;}
+    for(const item of result.items){
+      const row=document.createElement('article');row.className='library-entry';const copy=document.createElement('div');
+      const title=document.createElement('h4');title.textContent=item.t.title+' — '+(item.t.artist||'Artista não informado');
+      const why=document.createElement('p');why.textContent='Formato sugerido: '+item.format+' · '+item.count+' posts de '+item.t.genre+' com vocal equivalente · mediana '+showNumber(Math.round(item.views))+' views/dia, '+showNumber(Math.round(item.engagement))+' eng./dia, '+showNumber(item.retention)+'% retenção. Disponibilidade confirmada manualmente.';
+      const select=document.createElement('button');select.type='button';select.className='mini-btn';select.textContent='Selecionar';select.onclick=()=>chooseRecord(item.t.id);copy.append(title,why);row.append(copy,select);out.append(row);
+    }
+  }
+  $('post-track').addEventListener('change',()=>{clearPost();renderPosts();});
+  $('post-reset').addEventListener('click',clearPost);
+  $('post-form').addEventListener('submit',event=>{
+    event.preventDefault();const t=tracks.find(x=>x.id===$('post-track').value);
+    if(!t){setMessage('post-msg','Selecione uma música.',true);return;}
+    const p=normalizePost(Object.fromEntries(postFields.map(k=>[k,$('post-'+k).value])));
+    if(!p){setMessage('post-msg','Confira URL, datas, formato, descrição e métricas completas.',true);return;}
+    if(tracks.some(x=>x.id!==t.id&&(x.posts||[]).some(y=>y.id===p.id))){setMessage('post-msg','Este vídeo já pertence a outro áudio.',true);return;}
+    const previous=t.posts, oldStatus=t.status;
+    t.posts=[...(Array.isArray(t.posts)?t.posts:[]).filter(x=>x.id!==p.id),p];t.status='used';
+    if(!persist()){t.posts=previous;t.status=oldStatus;setMessage('post-msg','Não foi possível salvar.',true);return;}
+    if(selectedId===t.id)$('track-status').value='used';
+    clearPost();render();setMessage('post-msg','Publicação salva. Música marcada como já publicada.');
+  });
+  clearPost();
   $('search-button').addEventListener('click',explore);
   $('add-track').addEventListener('click',saveTrack);
   $('new-track').addEventListener('click',resetForm);
