@@ -36,23 +36,45 @@ A ferramenta **não lê a trilha de áudio dos iframes oficiais do TikTok**. O c
 
 - O BPM estimado pode falhar em áudio com ritmo irregular, contratempos ou pouco grave.
 - A relação de energia de 40–180 Hz é um indicador relativo, não medição profissional/calibrada.
-- Não existe classificação automática de voz, gênero ou emoção na versão atual; os campos são manuais.
-- Não há extração automatizada de tendências, métricas de retenção ou histórico do TikTok; o registro é feito pelo usuário e/ou por importação.
+- Gênero, vocal e emoção continuam manuais: não existe modelo validado nesta versão. A análise WASM mede nível RMS e um índice aproximado de graves de arquivos locais autorizados.
+- Não há extração automatizada de tendências, métricas de retenção ou histórico do TikTok; o registro é feito pelo usuário e/ou por importação. O oEmbed consulta exclusivamente URLs públicas conhecidas e pode falhar por CORS ou restrições; o player oficial não garante disponibilidade do som.
 - Não há API paga, backend ou GPU.
 - Os dados locais **não sincronizam entre aparelhos**. Use Exportar JSON para fazer uma cópia ou transferir registros.
 - Sem dados suficientes, a ferramenta não deduz causa e efeito entre música, vídeo e alcance.
 
-## Prioridades seguintes
+## Evolução — funcionalidades-descoberta
 
-1. Criar vínculo de vários posts ao mesmo áudio, incluindo datas, visuais, retenção e engajamento.
-2. Adicionar gráficos comparativos com normalização por idade da publicação.
-3. Ampliar classificação audiovisual por WebAssembly para arquivos autorizados/localmente disponíveis.
-4. Pesquisar APIs **oficiais e autorizadas** para metadados de músicas e estatísticas da conta, sem scraping ou dependência de API paga.
-5. Portar a interface e a lógica para **React + TypeScript no Lovable**, mantendo as regras de dados reais e os avisos de limitações.
-6. Sincronização opcional futura, mediante configuração explícita e política de acesso; não publicar credenciais em frontend.
+- [x] Descoberta interna por até dez URLs públicas de vídeos: consulta ao oEmbed oficial e player oficial incorporado, sem interpretar a descrição do vídeo como título da música. Em caso de falha, mostrar indisponibilidade. As buscas externas existentes continuam disponíveis. Nenhum ranking ou música é inventado.
+- [ ] Descoberta automática por estilo, região ou vocal sem fornecer links: não foi encontrada API pública documentada do Creative Center para isso. A Research API requer aprovação de um projeto elegível, chave e segredo de cliente; sua consulta é de vídeos, não de um catálogo completo de músicas.
+- [x] Sugestões de inéditas com evidências: no mínimo dois formatos com três posts distintos e métricas completas em cada. Para sugerir uma faixa, exigir duração de 60–180 s, confirmação manual de disponibilidade no TikTok, gênero e vocal conhecidos e pelo menos três posts do mesmo gênero/vocal em um formato elegível. Ordem por mediana de views/dia, depois engajamento/dia e retenção. Sem evidência suficiente, não sugerir.
+- [x] Múltiplos posts vinculados a um áudio: ID do vídeo, URL, data da publicação, data da coleta, formato, descrição visual, visualizações, retenção média (%), curtidas, comentários e compartilhamentos. Um vídeo não pode pertencer a dois áudios. Editar pelo mesmo ID de vídeo; excluir apenas localmente.
+- [x] Gráficos com normalização: visualizações/dia e (curtidas + comentários + compartilhamentos)/dia, usando a idade na coleta com mínimo de um dia. Seleção por áudio ou todos. Não são taxas instantâneas nem provas de causalidade.
+- [x] Núcleo WebAssembly para medição de áudio local: RMS e índice aproximado de graves; classificação do nível (baixo, médio, alto), não de intensidade perceptual. Arquivos até 40 MB/180 s; decodificação pelo navegador. Nada é enviado.
+- [ ] Classificação automática de gênero e vocal: depende de modelo treinado, validado para eletrônica underground e licenciado para execução local. Não inferir gênero/voz a partir apenas de energia ou frequência.
+- [ ] Sincronização futura (opcional): não há conexão à conta ou armazenamento de credenciais. Uma eventual integração deverá exigir consentimento explícito, autorização oficial e troca/guarda de tokens fora do frontend público, com revogação e escopos mínimos. O modo estático permanece funcional sem sincronização.
 
-## Passagem para Lovable
+## Fontes oficiais
 
-Fornecer `radar-lab.html`, `radar-lab.css` e `radar-lab.js` como referência funcional. Migrar telas para componentes React e estado local, preservando `getDisplayMedia`, `AudioContext`, interrupção de tracks, exportação de JSON/CSV, validação de URLs, modo sem backend e ausência de métricas falsas.
+- https://developers.tiktok.com/docs/en/embed-videos
+- https://developers.tiktok.com/docs/en/embed-player
+- https://ads.tiktok.com/business/creativecenter/
+- https://developers.tiktok.com/docs/en/research-api-get-started
+- https://developers.tiktok.com/docs/en/research-api-specs-query-videos
+- https://developers.tiktok.com/docs/en/display-api-get-started
+
+## Dados e compatibilidade
+
+A chave local existente permanece `xand-music-radar-v1`; registros antigos continuam válidos. Novos campos opcionais `duration`, `verifiedTikTok` e `posts` são incluídos no JSON; CSV carrega os posts em uma célula JSON. Importações ignoram músicas duplicadas (não mesclam automaticamente). Faça backup JSON antes de importar ou excluir. A comparação histórica de menos de 1.000 / 1.000+ continua independente dos novos posts.
+
+O deploy existente continua copiando os mesmos quatro arquivos; nenhuma dependência adicional, backend ou ferramenta do Lovable é utilizada. A migração para React/Lovable da versão anterior fica fora de escopo.
+
+## Como testar
+
+1. Rode `node tests/radar.test.cjs` na raiz (Node.js, sem instalar dependências). São testes com dados sintéticos isolados e DOM simulado, não dados reais.
+2. Sirva a pasta local por HTTP em localhost, por exemplo `python -m http.server 8000`, e abra `http://localhost:8000/radar-lab.html`. A captura da aba exige navegador compatível e contexto seguro.
+3. Cole um link público completo na descoberta. Confira o player e os metadados quando o TikTok os permitir. Teste URL inválida, repetida e vídeo indisponível.
+4. Cadastre uma faixa inédita, informe gênero/vocal e confirme manualmente duração de 60–180 s e disponibilidade no TikTok. Cadastre seis posts reais em dois formatos, três por formato, com métricas e datas completas. Verifique a mensagem de insuficiência antes do mínimo e a razão da sugestão após o mínimo quando houver afinidade comprovada pelos registros.
+5. Cadastre dois posts do mesmo áudio; compare barras, altere a data da coleta e confira os valores. Edite pelo ID original, exporte JSON e CSV e importe em outro perfil de navegador para testar a transferência sem tocar nos dados reais.
+6. Selecione um arquivo de áudio autorizado, clique em analisar e confira duração, nível e índice de graves; gênero e vocal devem permanecer indeterminados. Teste novamente a captura da aba, exportação/importação e os links da versão anterior.
 
 *Não expor arquivos de áudio, identificadores privados ou segredos em um repositório público.*
