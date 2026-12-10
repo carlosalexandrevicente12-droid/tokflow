@@ -112,6 +112,14 @@
         <div id="track-status-msg" class="status" role="status"></div>
       </div>
     </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Análise de arquivo local — WebAssembly</h3>
+      <p class="fineprint">Selecione somente áudio que você tem autorização para utilizar. Nada é enviado, gravado ou publicado. A energia é estimada pelo nível RMS em dBFS e por um filtro aproximado dos graves. Isso não identifica gênero nem vocal sem um modelo validado.</p>
+      <div class="field"><label for="local-audio">ARQUIVO DE ÁUDIO (ATÉ 40 MB, 180 S)</label><input id="local-audio" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"></div>
+      <button class="btn primary" id="local-analyze" type="button">Analisar neste dispositivo</button>
+      <div id="local-audio-result" class="status" role="status">Nenhum arquivo analisado.</div>
+      <p class="fineprint">A classificação do nível é relativa: baixo abaixo de −24 dBFS, médio de −24 a −12 dBFS, alto a partir de −12 dBFS; não é avaliação de masterização ou intensidade musical. Gênero e vocal permanecem manuais.</p>
+    </div>
   </section>
   <section id="biblioteca" class="section">
     <div class="section-title"><div><span class="section-kicker">03 / ORGANIZAÇÃO</span><h2>Minha biblioteca <span class="section-dim">▤</span></h2><p>Guarde links e compare diferentes músicas sem repetir as que já publicou.</p></div><span class="section-tag">ARMAZENAMENTO LOCAL</span></div>
