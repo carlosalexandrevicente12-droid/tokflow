@@ -54,7 +54,7 @@
       <div class="panel">
         <h3>Definir a busca <span class="subtle">/ NOVOS SONS</span></h3>
         <div class="field"><label for="search-style">ESTILO MUSICAL</label><select id="search-style">
-          <option value="bass house">Bass House</option><option value="tech house">Tech House</option><option value="deep house">Deep House</option><option value="techno">Techno</option><option value="edm">EDM</option><option value="house music">House</option><option value="electronic music">Eletrônica geral</option>
+          <option value="melodic techno">Melodic Techno</option><option value="progressive house">Progressive House</option><option value="bass house">Bass House</option><option value="tech house">Tech House</option><option value="deep house">Deep House</option><option value="techno">Techno</option><option value="edm">EDM</option><option value="house music">House</option><option value="electronic music">Eletrônica geral</option>
         </select></div>
         <div class="fields-2"><div class="field"><label for="search-vocal">VOCAL</label><select id="search-vocal"><option value="female vocal">Feminino</option><option value="male vocal">Masculino</option><option value="vocal">Qualquer vocal</option></select></div><div class="field"><label for="search-region">REFERÊNCIA</label><select id="search-region"><option value="brasil">Brasil</option><option value="">Internacional</option></select></div></div>
         <div class="field"><label for="search-extra">TERMO ADICIONAL</label><input id="search-extra" placeholder="Ex.: dark, energetic, remix, viral..."></div>
@@ -68,6 +68,15 @@
         <a href="https://www.tiktok.com/search?q=bass%20house%20female%20vocal" target="_blank" rel="noopener noreferrer" class="source-row"><span class="source-symbol">03</span><span><b>Bass House feminino</b><small>Voz + grave para testar no radar</small></span><span>↗</span></a>
         <a href="https://www.tiktok.com/tiktokstudio/content" target="_blank" rel="noopener noreferrer" class="source-row"><span class="source-symbol">04</span><span><b>Seus próprios vídeos</b><small>Confira o que já publicou</small></span><span>↗</span></a>
       </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Descoberta interna — vídeos públicos do TikTok</h3>
+      <p class="fineprint">Cole até 10 links completos de vídeos públicos. O player oficial pode mostrar o som; título do vídeo e criador não são necessariamente música e artista. Não há busca oficial por palavras-chave disponível nesta instalação estática. Nenhum ranking ou música é inventado.</p>
+      <div class="field"><label for="official-links">LINKS DE VÍDEOS (UM POR LINHA)</label><textarea id="official-links" rows="3" placeholder="https://www.tiktok.com/@perfil/video/…"></textarea></div>
+      <button class="btn primary" id="official-search" type="button">Consultar dentro do Radar</button>
+      <div id="official-status" class="status" role="status">Nenhum resultado oficial disponível sem links ou acesso autorizado à API.</div>
+      <div id="official-results" class="library-list"></div>
+      <p class="fineprint">Fontes: <a href="https://developers.tiktok.com/docs/en/embed-videos" target="_blank" rel="noopener">oEmbed oficial</a> e <a href="https://developers.tiktok.com/docs/en/embed-player" target="_blank" rel="noopener">player oficial</a>. Disponibilidade do som e duração de 60–180 segundos precisam ser confirmadas antes de publicar.</p>
     </div>
   </section>
   <section id="laboratorio" class="section">
@@ -94,7 +103,7 @@
         <div class="field"><label for="track-title">NOME DA MÚSICA</label><input id="track-title" placeholder="Título ou nome do som original"></div>
         <div class="field"><label for="track-artist">ARTISTA / CRIADOR</label><input id="track-artist" placeholder="Nome do artista ou @criador"></div>
         <div class="field"><label for="track-url">LINK DO VÍDEO OU ÁUDIO NO TIKTOK</label><input id="track-url" inputmode="url" placeholder="https://www.tiktok.com/..."></div>
-        <div class="fields-2"><div class="field"><label for="track-genre">ESTILO (MANUAL)</label><select id="track-genre"><option value="">Não classificado</option><option>Bass House</option><option>Tech House</option><option>Deep House</option><option>Techno</option><option>EDM</option><option>House</option><option>Outro</option></select></div><div class="field"><label for="track-vocal">VOCAL (MANUAL)</label><select id="track-vocal"><option value="unknown">Não avaliado</option><option value="yes">Com vocal</option><option value="no">Sem vocal</option></select></div></div>
+        <div class="fields-2"><div class="field"><label for="track-genre">ESTILO (MANUAL)</label><select id="track-genre"><option value="">Não classificado</option><option>Melodic Techno</option><option>Progressive House</option><option>Bass House</option><option>Tech House</option><option>Deep House</option><option>Techno</option><option>EDM</option><option>House</option><option>Outro</option></select></div><div class="field"><label for="track-vocal">VOCAL (MANUAL)</label><select id="track-vocal"><option value="unknown">Não avaliado</option><option value="yes">Com vocal</option><option value="no">Sem vocal</option></select></div></div>
         <div class="fields-2"><div class="field"><label for="track-status">SITUAÇÃO</label><select id="track-status"><option value="new">Inédita</option><option value="candidate">Em avaliação</option><option value="used">Já publicada</option><option value="discarded">Descartada</option></select></div><div class="field"><label for="track-views">VISUALIZAÇÕES (OPCIONAL)</label><input id="track-views" type="number" min="0" step="1" placeholder="Ex.: 763"></div></div>
         <div class="field"><label for="track-notes">OBSERVAÇÕES</label><textarea id="track-notes" rows="2" placeholder="Ex.: grave forte, vocal repetitivo, imagem para testar..."></textarea></div>
         <div class="inspector-actions"><button type="button" class="btn primary" id="add-track">Salvar música</button><button type="button" class="btn outline" id="new-track">Limpar</button><button type="button" class="btn outline" id="open-track" disabled>Abrir no TikTok ↗</button></div>
