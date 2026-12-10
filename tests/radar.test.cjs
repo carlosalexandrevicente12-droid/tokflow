@@ -23,8 +23,10 @@ async function runTests(source,html,URLImpl){
   const mockURL=URLImpl||class{constructor(raw){const m=String(raw).match(/^(https?):\/\/([^/]+)(\/.*)?$/);if(!m)throw Error('URL');this.protocol=m[1]+':';this.hostname=m[2];this.href=raw;}};
   let fetchFail=false;
   const mockFetch=async url=>{if(fetchFail)throw Error('CORS');if(!url.startsWith('https://www.tiktok.com/oembed?url='))throw Error('Fonte inválida');return {ok:true,json:async()=>({provider_name:'TikTok',title:'<script>teste</script>',author_name:'Criador de teste'})};};
-  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);\s*$/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,tracks};})();');
-  const api=new Function('document','window','localStorage','Option','URL','fetch','AbortController','setTimeout','clearTimeout',instrumented)(doc,{addEventListener(){}},local,Opt,mockURL,mockFetch,class{abort(){}},()=>0,()=>{});
+  const openedUrls=[];
+  const mockWindow={addEventListener(){},TokFlowNative:{openTikTok(url){openedUrls.push(url);}}};
+  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);\s*$/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,buildTikTokSearchUrl,explore,openTikTokUrl,registerNativeSong,tracks};})();');
+  const api=new Function('document','window','localStorage','Option','URL','fetch','AbortController','setTimeout','clearTimeout',instrumented)(doc,mockWindow,local,Opt,mockURL,mockFetch,class{abort(){}},()=>0,()=>{});
   check(nodes.get('suggestions').textContent.includes('Dados insuficientes'),'estado inicial');
   check(api.officialVideo('https://www.tiktok.com/@x/video/1234567890?foo=1').id==='1234567890','URL oficial');
   check(api.officialVideo('https://www.tiktok.com.example.org/@x/video/1234567890')===null,'domínio falso');
@@ -48,7 +50,10 @@ async function runTests(source,html,URLImpl){
   check(api.recommendations([hist,{...candidate,vocal:'unknown'}]).items.length===0,'vocal desconhecido');
   check(api.recommendations([hist,{...candidate,posts:[post(8,'a')]}]).items.length===0,'não inédita');
   check(api.recommendations([{...hist,posts:[...hist.posts.slice(0,3),...hist.posts.slice(0,3)]},candidate]).items.length===0,'posts duplicados não contam');
-  check(api.validDuration('60.5')===null&&api.validDuration('90')===90,'duração inteira');
+  check(api.validDuration('59')===null&&api.validDuration('60')===60&&api.validDuration('60.5')===null&&api.validDuration('90')===90,'duração inteira e mínimo de 60 s');
+  nodes.get('search-style').value='tech house';nodes.get('search-vocal').value='female vocal';nodes.get('search-region').value='brasil';nodes.get('search-extra').value='dark';
+  api.explore();
+  check(openedUrls.length===1&&decodeURIComponent(openedUrls[0].split('q=')[1])==='tech house female vocal brasil dark','busca real enviada ao WebView com filtros');
   check(JSON.stringify(api.chartScale([0,25,100]))==='[0,25,100]'&&JSON.stringify(api.chartScale([0,0]))==='[0,0]','escala gráfica');
   const normalized=api.normalizeImport({...candidate,posts:hist.posts});
   check(normalized.posts.length===6,'JSON mantém publicações');
@@ -66,6 +71,10 @@ async function runTests(source,html,URLImpl){
   check(api.tracks[0].posts.length===1&&api.tracks[0].status==='used','vínculo e estado publicado');
   check(nodes.get('chart-views').children.length===1&&nodes.get('chart-engagement').children.length===1,'gráficos renderizados');
   check(JSON.parse(storage.get('xand-music-radar-v1'))[0].posts.length===1,'posts persistidos');
+  check(api.registerNativeSong({title:'Título exato',artist:'Artista exato',duration:60,url:'https://www.tiktok.com/@x/video/1234567899'}),'cadastro nativo válido');
+  check(api.tracks[0].title==='Título exato'&&api.tracks[0].artist==='Artista exato'&&api.tracks[0].duration===60&&api.tracks[0].verifiedTikTok===true,'créditos e duração preservados');
+  const beforeShort=api.tracks.length;
+  check(!api.registerNativeSong({title:'Som curto',artist:'Artista',duration:59,url:'https://www.tiktok.com/@x/video/1234567888'})&&api.tracks.length===beforeShort,'bloqueio de som abaixo de 60 s');
   return count;
 }
 const root=path.join(__dirname,'..');

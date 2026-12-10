@@ -57,7 +57,7 @@
   function showNumber(value) { return new Intl.NumberFormat('pt-BR').format(value); }
   function selected() { return tracks.find(t=>t.id===selectedId) || null; }
 
-  function validDuration(value){const n=Number(value);return value!==''&&value!=null&&Number.isSafeInteger(n)&&n>0?n:null;}
+  function validDuration(value){const n=Number(value);return value!==''&&value!=null&&Number.isSafeInteger(n)&&n>=60?n:null;}
   function getForm() {
     const urlRaw=$('track-url').value.trim(), url=cleanUrl(urlRaw);
     if (urlRaw && !url) {
@@ -66,6 +66,10 @@
     }
     const title=$('track-title').value.trim();
     if (!title) {setMessage('track-status-msg','Informe o nome da música ou do som.',true);return null;}
+    const durationRaw=$('track-duration').value.trim(),duration=validDuration(durationRaw);
+    const verified=$('track-verified').value==='yes';
+    if(durationRaw && duration===null){setMessage('track-status-msg','A duração precisa ser um número inteiro de pelo menos 60 segundos.',true);return null;}
+    if(verified && (!url || duration===null)){setMessage('track-status-msg','Para confirmar no TikTok, informe o link e a duração mínima de 60 segundos.',true);return null;}
     return {
       title:title.slice(0,180),
       artist:$('track-artist').value.trim().slice(0,180),
@@ -75,7 +79,7 @@
       status:$('track-status').value,
       views:getInt($('track-views').value),
       notes:$('track-notes').value.trim().slice(0,1000),
-      duration:validDuration($('track-duration').value),verifiedTikTok:$('track-verified').value==='yes' && Boolean(url)
+      duration:duration,verifiedTikTok:verified && Boolean(url)
     };
   }
   function fillForm(record) {
@@ -159,6 +163,8 @@
           '<span class="tag '+(t.status==='new'?'positive':t.status==='used'?'warning':'')+'">'+escapeText(STATUS[t.status]||'Não classificado')+'</span>',
           t.genre?'<span class="tag">'+escapeText(t.genre)+'</span>':'',
           t.vocal==='yes'?'<span class="tag positive">Com vocal</span>':t.vocal==='no'?'<span class="tag">Sem vocal</span>':'',
+          t.duration?'<span class="tag">'+escapeText(t.duration)+' s</span>':'',
+          t.verifiedTikTok?'<span class="tag positive">TikTok conferido</span>':'',
           t.analysis?'<span class="tag positive">BPM '+(t.analysis.bpm===null?'indeterminado':escapeText(t.analysis.bpm))+' · graves '+escapeText(t.analysis.bassPct)+'%</span>':'',
           t.views!==null && t.views!==undefined?'<span class="tag">'+showNumber(t.views)+' views</span>':''
         ].join('');
@@ -179,7 +185,7 @@
     const button=event.target.closest('button[data-action]'); if(!button)return;
     const item=tracks.find(t=>t.id===button.dataset.id);if(!item)return;
     if(button.dataset.action==='select') chooseRecord(item.id);
-    if(button.dataset.action==='open' && cleanUrl(item.url)) window.open(cleanUrl(item.url),'_blank','noopener,noreferrer');
+    if(button.dataset.action==='open' && cleanUrl(item.url)) openTikTokUrl(item.url);
     if(button.dataset.action==='delete' && confirm('Excluir "'+item.title+'" e seus registros de publicações da biblioteca local?')) {
       const previous=tracks;
       tracks=tracks.filter(t=>t.id!==item.id);
@@ -188,9 +194,56 @@
       render();setMessage('library-msg','Registro removido. O vídeo do TikTok não foi apagado.');
     }
   }
-  function explore() {
+  function buildTikTokSearchUrl() {
     const terms=[$('search-style').value,$('search-vocal').value,$('search-region').value,$('search-extra').value.trim().slice(0,80)].filter(Boolean).join(' ');
-    window.open('https://www.tiktok.com/search?q='+encodeURIComponent(terms),'_blank','noopener,noreferrer');
+    return 'https://www.tiktok.com/search?q='+encodeURIComponent(terms);
+  }
+  function openTikTokUrl(raw) {
+    const url=cleanUrl(raw);
+    if(!url){setMessage('browser-status','Link do TikTok inválido.',true);return false;}
+    const bridge=window.TokFlowNative;
+    if(!bridge || (typeof bridge.openTikTok!=='function' && typeof bridge.postMessage!=='function')){
+      setMessage('browser-status','O navegador interno exige o app Android TokFlow. O TikTok bloqueia a incorporação de páginas de busca em navegadores web comuns; nenhuma aba externa foi aberta.',true);
+      return false;
+    }
+    try {
+      if(typeof bridge.openTikTok==='function') bridge.openTikTok(url);
+      else bridge.postMessage(JSON.stringify({action:'openTikTok',url}));
+      setMessage('browser-status','TikTok aberto no WebView interno. Toque em um vídeo ou som para continuar sem sair do TokFlow.');
+      return true;
+    } catch(error) {
+      setMessage('browser-status','Não foi possível abrir o navegador interno. Volte ao Radar e tente novamente.',true);
+      return false;
+    }
+  }
+  function explore() {
+    openTikTokUrl(buildTikTokSearchUrl());
+  }
+  function registerNativeSong(detail) {
+    const data=detail&&typeof detail==='object'?detail:{};
+    const title=String(data.title||'').trim(),artist=String(data.artist||'').trim();
+    const url=cleanUrl(data.url),duration=validDuration(data.duration);
+    if(!title||!artist||!url||duration===null){
+      setMessage('browser-status','Cadastro recusado: confira título, artista, link do TikTok e duração mínima de 60 segundos.',true);
+      return false;
+    }
+    resetForm();
+    $('track-title').value=title.slice(0,180);
+    $('track-artist').value=artist.slice(0,180);
+    $('track-url').value=url;
+    $('track-duration').value=String(duration);
+    $('track-verified').value='yes';
+    $('track-status').value='new';
+    const previousCount=tracks.length;
+    saveTrack();
+    const saved=tracks.length===previousCount+1;
+    if(saved){
+      setMessage('browser-status','Som confirmado e cadastrado na biblioteca do TokFlow.');
+      $('biblioteca').scrollIntoView({behavior:'smooth',block:'start'});
+    }else{
+      setMessage('browser-status','O som não foi cadastrado. Pode já existir na biblioteca ou o armazenamento local pode estar indisponível.',true);
+    }
+    return saved;
   }
   function downloadFile(name,textValue,mime) {
     const blob=new Blob([textValue],{type:mime});
@@ -479,6 +532,7 @@
     }finally{button.disabled=false;}
   }
   $('official-search').addEventListener('click',officialSearch);
+  window.addEventListener('tokflow:song-confirmed',event=>registerNativeSong(event.detail||{}));
 
   // Publicações pertencem ao áudio; campos incompletos não contam como evidência.
   function normalizePost(p){
@@ -639,10 +693,14 @@
   }
   $('local-analyze').addEventListener('click',analyzeLocalAudio);
   $('search-button').addEventListener('click',explore);
+  $('open-creative-center').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://ads.tiktok.com/business/creativecenter/');});
+  $('open-tech-house-search').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://www.tiktok.com/search?q=tech%20house%20vocal');});
+  $('open-bass-house-search').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://www.tiktok.com/search?q=bass%20house%20female%20vocal');});
+  $('open-tiktok-studio').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://www.tiktok.com/tiktokstudio/content');});
   $('add-track').addEventListener('click',saveTrack);
   $('new-track').addEventListener('click',resetForm);
   for(const field of ['track-url','track-duration'])$(field).addEventListener('input',()=>{$('track-verified').value='no';});
-  $('open-track').addEventListener('click',()=>{const record=selected();if(record && cleanUrl(record.url))window.open(cleanUrl(record.url),'_blank','noopener,noreferrer');});
+  $('open-track').addEventListener('click',()=>{const record=selected();if(record && cleanUrl(record.url))openTikTokUrl(record.url);});
   $('library-list').addEventListener('click',onLibraryClick);
   $('library-search').addEventListener('input',render);
   $('library-filter').addEventListener('change',render);
@@ -653,5 +711,6 @@
   $('stop-capture').addEventListener('click',()=>stopCapture(false));
   $('save-capture').addEventListener('click',saveCapture);
   window.addEventListener('pagehide',()=>{if(mediaStream)stopCapture(false);});
+  if(window.TokFlowNative&&(typeof window.TokFlowNative.openTikTok==='function'||typeof window.TokFlowNative.postMessage==='function'))setMessage('browser-status','WebView nativo do TokFlow ativo. As buscas e os vídeos abrem dentro do aplicativo.');
   initBars();resetCaptured();render();
 })();
