@@ -57,7 +57,7 @@
   function showNumber(value) { return new Intl.NumberFormat('pt-BR').format(value); }
   function selected() { return tracks.find(t=>t.id===selectedId) || null; }
 
-  function validDuration(value){const n=Number(value);return value!==''&&value!=null&&Number.isSafeInteger(n)&&n>=60?n:null;}
+  function validDuration(value){const n=Number(value);return value!==''&&value!=null&&Number.isSafeInteger(n)&&n>0?n:null;}
   function getForm() {
     const urlRaw=$('track-url').value.trim(), url=cleanUrl(urlRaw);
     if (urlRaw && !url) {
@@ -69,7 +69,7 @@
     const durationRaw=$('track-duration').value.trim(),duration=validDuration(durationRaw);
     const verified=$('track-verified').value==='yes';
     if(durationRaw && duration===null){setMessage('track-status-msg','A duração precisa ser um número inteiro de pelo menos 60 segundos.',true);return null;}
-    if(verified && (!url || duration===null)){setMessage('track-status-msg','Para confirmar no TikTok, informe o link e a duração mínima de 60 segundos.',true);return null;}
+    if(verified && (!url || duration===null || duration<60)){setMessage('track-status-msg','Para confirmar no TikTok, informe o link e uma duração de pelo menos 60 segundos.',true);return null;}
     return {
       title:title.slice(0,180),
       artist:$('track-artist').value.trim().slice(0,180),
@@ -223,7 +223,7 @@
     const data=detail&&typeof detail==='object'?detail:{};
     const title=String(data.title||'').trim(),artist=String(data.artist||'').trim();
     const url=cleanUrl(data.url),duration=validDuration(data.duration);
-    if(!title||!artist||!url||duration===null){
+    if(!title||!artist||!url||duration===null||duration<60){
       setMessage('browser-status','Cadastro recusado: confira título, artista, link do TikTok e duração mínima de 60 segundos.',true);
       return false;
     }

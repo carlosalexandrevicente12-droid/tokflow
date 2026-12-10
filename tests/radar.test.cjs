@@ -50,7 +50,7 @@ async function runTests(source,html,URLImpl){
   check(api.recommendations([hist,{...candidate,vocal:'unknown'}]).items.length===0,'vocal desconhecido');
   check(api.recommendations([hist,{...candidate,posts:[post(8,'a')]}]).items.length===0,'não inédita');
   check(api.recommendations([{...hist,posts:[...hist.posts.slice(0,3),...hist.posts.slice(0,3)]},candidate]).items.length===0,'posts duplicados não contam');
-  check(api.validDuration('59')===null&&api.validDuration('60')===60&&api.validDuration('60.5')===null&&api.validDuration('90')===90,'duração inteira e mínimo de 60 s');
+  check(api.validDuration('59')===59&&api.validDuration('60')===60&&api.validDuration('60.5')===null&&api.validDuration('90')===90,'duração inteira preserva dados legados');
   nodes.get('search-style').value='tech house';nodes.get('search-vocal').value='female vocal';nodes.get('search-region').value='brasil';nodes.get('search-extra').value='dark';
   api.explore();
   check(openedUrls.length===1&&decodeURIComponent(openedUrls[0].split('q=')[1])==='tech house female vocal brasil dark','busca real enviada ao WebView com filtros');

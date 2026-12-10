@@ -79,7 +79,7 @@ async function main(){
     await page.fill('#track-duration','59');
     await page.selectOption('#track-verified','yes');
     await page.click('#add-track');
-    await page.locator('#track-status-msg').filter({hasText:'pelo menos 60 segundos'}).waitFor();
+    await page.locator('#track-status-msg').filter({hasText:'duração de pelo menos 60 segundos'}).waitFor();
     const afterRejected=await page.evaluate(()=>JSON.parse(localStorage.getItem('xand-music-radar-v1')||'[]'));
     assert.equal(afterRejected.length,1,'duração abaixo de 60 s não entra na biblioteca');
     assert.deepEqual(errors,[]);
