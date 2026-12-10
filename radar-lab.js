@@ -581,6 +581,47 @@
     }
   }
   $('chart-scope').addEventListener('change',renderCharts);
+
+  // Núcleo WASM autônomo compilado de C, sem biblioteca ou requisição externa.
+  // Algoritmo: lo += a40*(v-lo); hi += a180*(v-hi);
+  // acumula v*v e (hi-lo)^2; devolve ambas as médias (double).
+  // Binário gerado com clang --target=wasm32 -O2 -nostdlib, memória exportada.
+  const AUDIO_WASM='AGFzbQEAAAABCQFgBX9/fX1/AAMCAQAEBQFwAQEBBQUBAQKACAYIAX8BQYCIAQsHFAIGbWVtb3J5AgAHbWVhc3VyZQAACuQBAeEBAwN8AX8FfAJAAkACQCABQQFIDQAgA7shBSACuyEGRAAAAAAAAAAAIQcgASEIRAAAAAAAAAAAIQlEAAAAAAAAAAAhCkQAAAAAAAAAACELA0AgBSAAKgIAuyIMIAmhoiAJoCIJIAYgDCAHoaIgB6AiB6EiDSANoiAKoCEKIABBBGohACAMIAyiIAugIQsgCEF/aiIIDQAMAgsLRAAAAAAAAAAAIQpEAAAAAAAAAAAhC0QAAAAAAAAAACEMIAFFDQELIAogAbciB6MhDCALIAejIQoLIAQgDDkDCCAEIAo5AwAL';
+  async function analyzeLocalAudio(){
+    const input=$('local-audio'), file=input.files[0], button=$('local-analyze');
+    if(!file){setMessage('local-audio-result','Selecione um arquivo autorizado.',true);return;}
+    if(file.size>40*1024*1024){setMessage('local-audio-result','Arquivo maior que 40 MB.',true);return;}
+    let decoder;
+    button.disabled=true;input.disabled=true;setMessage('local-audio-result','Decodificando e calculando energia localmente…');
+    try{
+      if(typeof WebAssembly==='undefined')throw Error('WebAssembly indisponível neste navegador.');
+      const Ctor=window.AudioContext||window.webkitAudioContext;if(!Ctor)throw Error('Web Audio indisponível.');
+      decoder=new Ctor();
+      const decoded=await decoder.decodeAudioData(await file.arrayBuffer());
+      if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>180.05)throw Error('Use áudio de até 180 segundos.');
+      const bytes=Uint8Array.from(atob(AUDIO_WASM),c=>c.charCodeAt(0));
+      const {instance}=await WebAssembly.instantiate(bytes);
+      const {memory,measure}=instance.exports;
+      // Memória fixa: entrada 8000 float32 em 32768, saída 2 float64 em 102400.
+      const block=new Float32Array(memory.buffer,32768,8000), result=new Float64Array(memory.buffer,102400,2);
+      const a=f=>1-Math.exp(-2*Math.PI*f/decoded.sampleRate);
+      let total=0,bass=0,count=0;
+      for(let c=0;c<decoded.numberOfChannels;c++){
+        const channel=decoded.getChannelData(c);
+        for(let start=0;start<channel.length;start+=block.length){
+          const samples=channel.subarray(start,start+block.length);block.set(samples);
+          measure(32768,samples.length,a(40),a(180),102400);
+          total+=result[0]*samples.length;bass+=result[1]*samples.length;count+=samples.length;
+        }
+      }
+      const db=total>0?10*Math.log10(total/count):-Infinity;
+      const level=!Number.isFinite(db)?'silêncio':db>=-12?'alto':db>=-24?'médio':'baixo';
+      const relative=total>0?100*bass/total:0;
+      setMessage('local-audio-result','Duração: '+decoded.duration.toFixed(1)+' s · Nível: '+level+(Number.isFinite(db)?' ('+db.toFixed(1)+' dBFS)':'')+' · Índice aproximado de graves: '+relative.toFixed(1)+'% · Gênero: indeterminado · Vocal: indeterminado. '+(decoded.duration<60?'Abaixo da duração alvo de 60 s. ':'')+'A disponibilidade no TikTok não foi verificada.');
+    }catch(err){setMessage('local-audio-result','Não foi possível analisar: '+String(err.message||err),true);}
+    finally{if(decoder)await decoder.close().catch(()=>{});button.disabled=false;input.disabled=false;input.value='';}
+  }
+  $('local-analyze').addEventListener('click',analyzeLocalAudio);
   $('search-button').addEventListener('click',explore);
   $('add-track').addEventListener('click',saveTrack);
   $('new-track').addEventListener('click',resetForm);
