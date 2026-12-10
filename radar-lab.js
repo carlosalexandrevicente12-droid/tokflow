@@ -57,6 +57,7 @@
   function showNumber(value) { return new Intl.NumberFormat('pt-BR').format(value); }
   function selected() { return tracks.find(t=>t.id===selectedId) || null; }
 
+  function validDuration(value){const n=Number(value);return value!==''&&value!=null&&Number.isSafeInteger(n)&&n>0?n:null;}
   function getForm() {
     const urlRaw=$('track-url').value.trim(), url=cleanUrl(urlRaw);
     if (urlRaw && !url) {
@@ -74,7 +75,7 @@
       status:$('track-status').value,
       views:getInt($('track-views').value),
       notes:$('track-notes').value.trim().slice(0,1000),
-      duration:getInt($('track-duration').value),verifiedTikTok:$('track-verified').value==='yes' && Boolean(url)
+      duration:validDuration($('track-duration').value),verifiedTikTok:$('track-verified').value==='yes' && Boolean(url)
     };
   }
   function fillForm(record) {
@@ -119,6 +120,7 @@
     }
     if (selectedId) {
       const item=selected(); if(!item) return;
+      if(Array.isArray(item.posts)&&item.posts.length){data.status='used';$('track-status').value='used';}
       Object.assign(item,data,{updatedAt:new Date().toISOString()});
     } else {
       const item={id:makeId(),...data,createdAt:new Date().toISOString(),analysis:null};
@@ -248,10 +250,10 @@
       status:Object.keys(STATUS).includes(status)?status:(status.includes('publicad')||status.includes('usad'))?'used':'new',
       views:getInt(input.views),
       notes:String(input.notes||'').slice(0,1000),
-      duration:getInt(input.duration),verifiedTikTok:(input.verifiedTikTok===true||input.verifiedTikTok==='true')&&Boolean(cleanUrl(input.url)),posts:importPosts(input.posts),
+      duration:validDuration(input.duration),verifiedTikTok:(input.verifiedTikTok===true||input.verifiedTikTok==='true')&&Boolean(cleanUrl(input.url)),posts:importPosts(input.posts),
       createdAt:new Date().toISOString(),
       analysis:input.analysis && typeof input.analysis==='object' && Number.isFinite(Number(input.analysis.bassPct)) ? {
-        bpm:Number.isFinite(Number(input.analysis.bpm))?Number(input.analysis.bpm):null,
+        bpm:input.analysis.bpm!=null&&input.analysis.bpm!==''&&Number.isFinite(Number(input.analysis.bpm))?Number(input.analysis.bpm):null,
         bassPct:Number(input.analysis.bassPct),db:Number(input.analysis.db)||null,
         seconds:Number(input.analysis.seconds)||0
       } : input.bassPct!==''&&input.bassPct!=null&&Number.isFinite(Number(input.bassPct))?{bpm:input.bpm===''||input.bpm==null?null:Number(input.bpm),bassPct:Number(input.bassPct),db:null,seconds:0}:null
@@ -273,6 +275,7 @@
         if(exists)continue;
         const known=new Set(tracks.flatMap(t=>(Array.isArray(t.posts)?t.posts:[]).map(p=>p.id)));
         normalized.posts=normalized.posts.filter(p=>!known.has(p.id));
+        if(normalized.posts.length)normalized.status='used';
         tracks.push(normalized);count++;
       }
       persist();render();
@@ -493,7 +496,7 @@
   const median=arr=>{const s=arr.slice().sort((a,b)=>a-b),i=Math.floor(s.length/2);return s.length%2?s[i]:(s[i-1]+s[i])/2;};
   const items=[];
   for(const t of tracks){
-    if(t.status!=='new'||(t.posts||[]).length||!t.verifiedTikTok||!t.url||!Number.isFinite(t.duration)||t.duration<60||t.duration>180||!t.genre||!['yes','no'].includes(t.vocal))continue;
+    if(t.status!=='new'||(t.posts||[]).length||!t.verifiedTikTok||!cleanUrl(t.url)||!Number.isFinite(t.duration)||t.duration<60||t.duration>180||!t.genre||!['yes','no'].includes(t.vocal))continue;
     // Evidência específica: mesmo gênero e vocal, em formato com amostra mínima.
     const options=eligible.map(([format,rows])=>({format,rows:rows.filter(x=>x.t.genre===t.genre&&x.t.vocal===t.vocal)})).filter(x=>x.rows.length>=3).map(x=>({format:x.format,count:x.rows.length,views:median(x.rows.map(y=>y.d.views)),engagement:median(x.rows.map(y=>y.d.engagement)),retention:median(x.rows.map(y=>y.p.retention))})).sort((a,b)=>b.views-a.views||b.engagement-a.engagement||b.retention-a.retention);
     if(options.length)items.push({t,...options[0]});
@@ -625,6 +628,7 @@
   $('search-button').addEventListener('click',explore);
   $('add-track').addEventListener('click',saveTrack);
   $('new-track').addEventListener('click',resetForm);
+  for(const field of ['track-url','track-duration'])$(field).addEventListener('input',()=>{$('track-verified').value='no';});
   $('open-track').addEventListener('click',()=>{const record=selected();if(record && cleanUrl(record.url))window.open(cleanUrl(record.url),'_blank','noopener,noreferrer');});
   $('library-list').addEventListener('click',onLibraryClick);
   $('library-search').addEventListener('input',render);
