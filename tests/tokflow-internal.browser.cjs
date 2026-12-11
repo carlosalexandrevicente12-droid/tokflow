@@ -83,7 +83,31 @@ async function main(){
     const afterRejected=await page.evaluate(()=>JSON.parse(localStorage.getItem('xand-music-radar-v1')||'[]'));
     assert.equal(afterRejected.length,1,'duração abaixo de 60 s não entra na biblioteca');
     assert.deepEqual(errors,[]);
-    console.log('TokFlow: busca interna, atalhos, retorno da confirmação, persistência e duração mínima aprovados.');
+
+    // Na web/PWA sem host nativo, nenhuma busca ou atalho TikTok deve abrir aba externa.
+    const webContext=await browser.newContext();
+    const webPage=await webContext.newPage();
+    await webPage.goto(base+'/radar-lab.html');
+    const initialPageCount=webContext.pages().length;
+    await webPage.click('#search-button');
+    await webPage.locator('#browser-status').filter({hasText:'Web/PWA sem busca interna'}).waitFor();
+    assert.equal(webContext.pages().length,initialPageCount,'busca web não abre aba externa');
+    await webPage.click('#open-tiktok-profile');
+    assert.equal(webContext.pages().length,initialPageCount,'atalho do perfil não abre aba externa');
+    await webPage.click('#open-creative-center-sidebar');
+    assert.equal(webContext.pages().length,initialPageCount,'atalho do Creative Center não abre aba externa');
+    await webPage.click('#open-tiktok-studio-sidebar');
+    assert.equal(webContext.pages().length,initialPageCount,'atalho do Studio não abre aba externa');
+    for(const selector of ['#open-creative-center','#open-tech-house-search','#open-bass-house-search','#open-tiktok-studio']){
+      await webPage.click(selector);
+      assert.equal(webContext.pages().length,initialPageCount,selector+' não abre aba externa');
+    }
+    for(const selector of ['#open-tiktok-profile','#open-creative-center-sidebar','#open-tiktok-studio-sidebar','#open-creative-center','#open-tech-house-search','#open-bass-house-search','#open-tiktok-studio']){
+      assert.equal(await webPage.locator(selector).getAttribute('target'),null,selector+' não usa target externo');
+    }
+    await webContext.close();
+
+    console.log('TokFlow: ponte nativa, busca web bloqueada sem abas externas, cadastro e duração mínima aprovados.');
   }finally{
     if(browser)await browser.close();
     await new Promise(resolve=>server.close(resolve));

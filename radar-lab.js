@@ -203,7 +203,7 @@
     if(!url){setMessage('browser-status','Link do TikTok inválido.',true);return false;}
     const bridge=window.TokFlowNative;
     if(!bridge || (typeof bridge.openTikTok!=='function' && typeof bridge.postMessage!=='function')){
-      setMessage('browser-status','O navegador interno exige o app Android TokFlow. O TikTok bloqueia a incorporação de páginas de busca em navegadores web comuns; nenhuma aba externa foi aberta.',true);
+      setMessage('browser-status','Web/PWA sem busca interna: o TikTok bloqueia a incorporação da busca completa em iframe. Para não contornar esse bloqueio, o TokFlow não abre outra aba nem redireciona para fora. Use o APK Android com WebView nativo.',true);
       return false;
     }
     try {
@@ -693,6 +693,9 @@
   }
   $('local-analyze').addEventListener('click',analyzeLocalAudio);
   $('search-button').addEventListener('click',explore);
+  $('open-tiktok-profile').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://www.tiktok.com/@xanndmusic');});
+  $('open-creative-center-sidebar').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://ads.tiktok.com/business/creativecenter/');});
+  $('open-tiktok-studio-sidebar').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://www.tiktok.com/tiktokstudio/content');});
   $('open-creative-center').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://ads.tiktok.com/business/creativecenter/');});
   $('open-tech-house-search').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://www.tiktok.com/search?q=tech%20house%20vocal');});
   $('open-bass-house-search').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://www.tiktok.com/search?q=bass%20house%20female%20vocal');});

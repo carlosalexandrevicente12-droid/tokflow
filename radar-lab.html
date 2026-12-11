@@ -22,10 +22,10 @@
     <a href="#desempenho"><span>▥</span> Desempenho</a>
   </nav>
   <div class="side-label">ATALHOS OFICIAIS</div>
-  <nav class="side-nav secondary" aria-label="Links externos">
-    <a target="_blank" rel="noopener noreferrer" href="https://www.tiktok.com/@xanndmusic">Perfil @xanndmusic ↗</a>
-    <a target="_blank" rel="noopener noreferrer" href="https://ads.tiktok.com/business/creativecenter/">TikTok Creative Center ↗</a>
-    <a target="_blank" rel="noopener noreferrer" href="https://www.tiktok.com/tiktokstudio/content">TikTok Studio ↗</a>
+  <nav class="side-nav secondary" aria-label="Atalhos do TikTok no navegador interno">
+    <a id="open-tiktok-profile" href="#">Perfil @xanndmusic</a>
+    <a id="open-creative-center-sidebar" href="#">TikTok Creative Center</a>
+    <a id="open-tiktok-studio-sidebar" href="#">TikTok Studio</a>
   </nav>
   <div class="sidebar-bottom"><span class="online-pip"></span> Versão local, sem API paga <small>Os registros são guardados somente neste navegador.</small></div>
 </aside>
@@ -38,7 +38,7 @@
     <div class="hero-copy">
       <span class="eyebrow">CENTRAL DE PESQUISA MUSICAL <span class="dash">—</span> @XANNDMUSIC</span>
       <h1>Encontre novos sons.<br><em>Entenda os padrões.</em></h1>
-      <p>Pesquise no TikTok, ouça no próprio navegador, capture os indicadores do áudio da aba sem baixar vídeos e organize o que funciona para seus posts.</p>
+      <p>No app Android TokFlow, pesquise e ouça sons dentro do navegador interno. No site, organize a biblioteca e consulte players oficiais de vídeos públicos.</p>
       <div class="hero-buttons"><a class="btn primary" href="#laboratorio">◉ Analisar som da aba</a><a class="btn outline" href="#descoberta">Explorar músicas →</a></div>
     </div>
     <div class="hero-decoration" aria-hidden="true">
@@ -59,15 +59,15 @@
         <div class="fields-2"><div class="field"><label for="search-vocal">VOCAL</label><select id="search-vocal"><option value="female vocal">Feminino</option><option value="male vocal">Masculino</option><option value="vocal">Qualquer vocal</option></select></div><div class="field"><label for="search-region">REFERÊNCIA</label><select id="search-region"><option value="brasil">Brasil</option><option value="">Internacional</option></select></div></div>
         <div class="field"><label for="search-extra">TERMO ADICIONAL</label><input id="search-extra" placeholder="Ex.: dark, energetic, remix, viral..."></div>
         <button id="search-button" class="btn primary wide" type="button">Pesquisar dentro do TokFlow</button>
-        <p class="fineprint">A busca usa estilo, vocal e referência como termos textuais; eles não são filtros oficiais do TikTok. No app Android TokFlow, a página real abre em WebView nativo, sem iframe.</p>
-        <div id="browser-status" class="status browser-note" role="status">Use o app Android TokFlow para pesquisar, abrir vídeos e ouvir sons dentro do mesmo aplicativo. O TikTok bloqueia a incorporação da busca em navegadores web comuns.</div>
+        <p class="fineprint">Estilo, vocal e referência são enviados como termos de busca, não como filtros oficiais do TikTok. A busca completa dentro do TokFlow está disponível no APK Android, que usa WebView nativo.</p>
+        <div id="browser-status" class="status browser-note" role="status">Web/PWA: o TikTok não permite incorporar a busca completa em iframe. Por isso, a versão web não abre busca, perfil ou Studio em outra aba nem simula resultados. Use o APK Android para pesquisar e ouvir dentro do TokFlow; os players oficiais de vídeos públicos continuam disponíveis abaixo.</div>
       </div>
       <div class="panel playlist">
         <div class="playlist-head"><span class="playlist-icon">♫</span><div><h3>Fontes para encontrar sons</h3><p>Explore tendências e depois cadastre os links que interessarem.</p></div></div>
-        <a id="open-creative-center" href="https://ads.tiktok.com/business/creativecenter/" class="source-row"><span class="source-symbol">01</span><span><b>Creative Center</b><small>Ranking e descoberta de sons oficiais</small></span><span>↗</span></a>
-        <a id="open-tech-house-search" href="https://www.tiktok.com/search?q=tech%20house%20vocal" class="source-row"><span class="source-symbol">02</span><span><b>Tech House com vocal</b><small>Pesquisa direta de vídeos e áudios</small></span><span>↗</span></a>
-        <a id="open-bass-house-search" href="https://www.tiktok.com/search?q=bass%20house%20female%20vocal" class="source-row"><span class="source-symbol">03</span><span><b>Bass House feminino</b><small>Voz + grave para testar no radar</small></span><span>↗</span></a>
-        <a id="open-tiktok-studio" href="https://www.tiktok.com/tiktokstudio/content" class="source-row"><span class="source-symbol">04</span><span><b>Seus próprios vídeos</b><small>Confira o que já publicou</small></span><span>↗</span></a>
+        <a id="open-creative-center" href="#" class="source-row"><span class="source-symbol">01</span><span><b>Creative Center</b><small>Ranking e descoberta de sons oficiais</small></span><span>↗</span></a>
+        <a id="open-tech-house-search" href="#" class="source-row"><span class="source-symbol">02</span><span><b>Tech House com vocal</b><small>Pesquisa direta de vídeos e áudios</small></span><span>↗</span></a>
+        <a id="open-bass-house-search" href="#" class="source-row"><span class="source-symbol">03</span><span><b>Bass House feminino</b><small>Voz + grave para testar no radar</small></span><span>↗</span></a>
+        <a id="open-tiktok-studio" href="#" class="source-row"><span class="source-symbol">04</span><span><b>Seus próprios vídeos</b><small>Confira o que já publicou</small></span><span>↗</span></a>
       </div>
     </div>
     <div class="panel" style="margin-top:16px">
