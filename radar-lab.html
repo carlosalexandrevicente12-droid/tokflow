@@ -54,7 +54,7 @@
       <div class="panel">
         <h3>Definir a busca <span class="subtle">/ NOVOS SONS</span></h3>
         <div class="field"><label for="search-style">ESTILO MUSICAL</label><select id="search-style">
-          <option value="bass house">Bass House</option><option value="tech house">Tech House</option><option value="deep house">Deep House</option><option value="techno">Techno</option><option value="edm">EDM</option><option value="house music">House</option><option value="electronic music">Eletrônica geral</option>
+          <option value="melodic techno">Melodic Techno</option><option value="progressive house">Progressive House</option><option value="bass house">Bass House</option><option value="tech house">Tech House</option><option value="deep house">Deep House</option><option value="techno">Techno</option><option value="edm">EDM</option><option value="house music">House</option><option value="electronic music">Eletrônica geral</option>
         </select></div>
         <div class="fields-2"><div class="field"><label for="search-vocal">VOCAL</label><select id="search-vocal"><option value="female vocal">Feminino</option><option value="male vocal">Masculino</option><option value="vocal">Qualquer vocal</option></select></div><div class="field"><label for="search-region">REFERÊNCIA</label><select id="search-region"><option value="brasil">Brasil</option><option value="">Internacional</option></select></div></div>
         <div class="field"><label for="search-extra">TERMO ADICIONAL</label><input id="search-extra" placeholder="Ex.: dark, energetic, remix, viral..."></div>
@@ -68,6 +68,15 @@
         <a href="https://www.tiktok.com/search?q=bass%20house%20female%20vocal" target="_blank" rel="noopener noreferrer" class="source-row"><span class="source-symbol">03</span><span><b>Bass House feminino</b><small>Voz + grave para testar no radar</small></span><span>↗</span></a>
         <a href="https://www.tiktok.com/tiktokstudio/content" target="_blank" rel="noopener noreferrer" class="source-row"><span class="source-symbol">04</span><span><b>Seus próprios vídeos</b><small>Confira o que já publicou</small></span><span>↗</span></a>
       </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Descoberta interna — vídeos públicos do TikTok</h3>
+      <p class="fineprint">Cole até 10 links completos de vídeos públicos. O player oficial pode mostrar o som; título do vídeo e criador não são necessariamente música e artista. Não há busca oficial por palavras-chave disponível nesta instalação estática. Nenhum ranking ou música é inventado.</p>
+      <div class="field"><label for="official-links">LINKS DE VÍDEOS (UM POR LINHA)</label><textarea id="official-links" rows="3" placeholder="https://www.tiktok.com/@perfil/video/…"></textarea></div>
+      <button class="btn primary" id="official-search" type="button">Consultar dentro do Radar</button>
+      <div id="official-status" class="status" role="status">Nenhum resultado oficial disponível sem links ou acesso autorizado à API.</div>
+      <div id="official-results" class="library-list"></div>
+      <p class="fineprint">Fontes: <a href="https://developers.tiktok.com/docs/en/embed-videos" target="_blank" rel="noopener">oEmbed oficial</a> e <a href="https://developers.tiktok.com/docs/en/embed-player" target="_blank" rel="noopener">player oficial</a>. Disponibilidade do som e duração de 60–180 segundos precisam ser confirmadas antes de publicar.</p>
     </div>
   </section>
   <section id="laboratorio" class="section">
@@ -94,13 +103,22 @@
         <div class="field"><label for="track-title">NOME DA MÚSICA</label><input id="track-title" placeholder="Título ou nome do som original"></div>
         <div class="field"><label for="track-artist">ARTISTA / CRIADOR</label><input id="track-artist" placeholder="Nome do artista ou @criador"></div>
         <div class="field"><label for="track-url">LINK DO VÍDEO OU ÁUDIO NO TIKTOK</label><input id="track-url" inputmode="url" placeholder="https://www.tiktok.com/..."></div>
-        <div class="fields-2"><div class="field"><label for="track-genre">ESTILO (MANUAL)</label><select id="track-genre"><option value="">Não classificado</option><option>Bass House</option><option>Tech House</option><option>Deep House</option><option>Techno</option><option>EDM</option><option>House</option><option>Outro</option></select></div><div class="field"><label for="track-vocal">VOCAL (MANUAL)</label><select id="track-vocal"><option value="unknown">Não avaliado</option><option value="yes">Com vocal</option><option value="no">Sem vocal</option></select></div></div>
+        <div class="fields-2"><div class="field"><label for="track-genre">ESTILO (MANUAL)</label><select id="track-genre"><option value="">Não classificado</option><option>Melodic Techno</option><option>Progressive House</option><option>Bass House</option><option>Tech House</option><option>Deep House</option><option>Techno</option><option>EDM</option><option>House</option><option>Outro</option></select></div><div class="field"><label for="track-vocal">VOCAL (MANUAL)</label><select id="track-vocal"><option value="unknown">Não avaliado</option><option value="yes">Com vocal</option><option value="no">Sem vocal</option></select></div></div>
         <div class="fields-2"><div class="field"><label for="track-status">SITUAÇÃO</label><select id="track-status"><option value="new">Inédita</option><option value="candidate">Em avaliação</option><option value="used">Já publicada</option><option value="discarded">Descartada</option></select></div><div class="field"><label for="track-views">VISUALIZAÇÕES (OPCIONAL)</label><input id="track-views" type="number" min="0" step="1" placeholder="Ex.: 763"></div></div>
         <div class="field"><label for="track-notes">OBSERVAÇÕES</label><textarea id="track-notes" rows="2" placeholder="Ex.: grave forte, vocal repetitivo, imagem para testar..."></textarea></div>
+        <div class="fields-2"><div class="field"><label for="track-duration">DURAÇÃO DO SOM DISPONÍVEL (SEGUNDOS)</label><input id="track-duration" type="number" min="1" step="1" placeholder="60–180"></div><div class="field"><label for="track-verified">DISPONIBILIDADE NO TIKTOK</label><select id="track-verified"><option value="no">Não verificada</option><option value="yes">Confirmei o som e a duração no TikTok</option></select></div></div>
         <div class="inspector-actions"><button type="button" class="btn primary" id="add-track">Salvar música</button><button type="button" class="btn outline" id="new-track">Limpar</button><button type="button" class="btn outline" id="open-track" disabled>Abrir no TikTok ↗</button></div>
         <p class="fineprint">Reproduza o som no TikTok, compartilhe a aba e salve as medições. A classificação de vocal e estilo é manual até existir um modelo de identificação comprovado.</p>
         <div id="track-status-msg" class="status" role="status"></div>
       </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Análise de arquivo local — WebAssembly</h3>
+      <p class="fineprint">Selecione somente áudio que você tem autorização para utilizar. Nada é enviado, gravado ou publicado. A energia é estimada pelo nível RMS em dBFS e por um filtro aproximado dos graves. Isso não identifica gênero nem vocal sem um modelo validado.</p>
+      <div class="field"><label for="local-audio">ARQUIVO DE ÁUDIO (ATÉ 40 MB, 180 S)</label><input id="local-audio" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"></div>
+      <button class="btn primary" id="local-analyze" type="button">Analisar neste dispositivo</button>
+      <div id="local-audio-result" class="status" role="status">Nenhum arquivo analisado.</div>
+      <p class="fineprint">A classificação do nível é relativa: baixo abaixo de −24 dBFS, médio de −24 a −12 dBFS, alto a partir de −12 dBFS; não é avaliação de masterização ou intensidade musical. Gênero e vocal permanecem manuais.</p>
     </div>
   </section>
   <section id="biblioteca" class="section">
@@ -115,7 +133,33 @@
   <section id="desempenho" class="section">
     <div class="section-title"><div><span class="section-kicker">04 / PADRÕES</span><h2>Comparar resultados <span class="section-dim">▥</span></h2><p>Resumo dos registros que têm visualizações informadas. Não é acesso automático ao TikTok Studio.</p></div><span class="section-tag">BASE: DADOS INSERIDOS</span></div>
     <div class="columns performance-grid"><div class="panel"><h3>Vídeos abaixo de 1.000</h3><div class="big-stat" id="under-1k">—</div><p>Registros com 0 a 999 visualizações.</p></div><div class="panel"><h3>Vídeos com 1.000 ou mais</h3><div class="big-stat" id="over-1k">—</div><p>Registros com 1.000+ visualizações.</p></div><div class="panel"><h3>Estilos cadastrados</h3><div class="genre-breakdown" id="genre-breakdown">Sem registros suficientes.</div></div></div>
-    <div class="notice"><b>Limitação importante:</b> o mesmo áudio pode ser usado em vários vídeos com imagens diferentes. Esta primeira versão organiza músicas e métricas manualmente, mas não determina causalidade, não acessa retenção nem coleta o histórico da conta em segundo plano.</div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Próximas inéditas a testar</h3>
+      <p class="fineprint">Só há sugestões com dois formatos distintos, cada um com pelo menos três posts completos. O Radar compara gênero e vocal iguais, priorizando a mediana de views/dia, depois engajamento/dia e retenção. Não prevê viralização.</p>
+      <div id="suggestions" role="status" class="library-list"></div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Publicações por áudio</h3>
+      <p class="fineprint">Escolha uma música, registre cada vídeo e a data da coleta de métricas. Use o mesmo nome de formato para visuais comparáveis. Engajamento = curtidas + comentários + compartilhamentos. Retenção = porcentagem média assistida informada no Studio.</p>
+      <div class="field"><label for="post-track">MÚSICA</label><select id="post-track"></select></div>
+      <form id="post-form">
+        <div class="field"><label for="post-url">URL COMPLETA DO POST TIKTOK</label><input id="post-url" type="url" required></div>
+        <div class="fields-2"><div class="field"><label for="post-published">DATA DA PUBLICAÇÃO</label><input id="post-published" type="date" required></div><div class="field"><label for="post-measured">DATA DA COLETA</label><input id="post-measured" type="date" required></div></div>
+        <div class="fields-2"><div class="field"><label for="post-format">FORMATO (EX.: VISUALIZER, PAISAGEM)</label><input id="post-format" maxlength="80" required></div><div class="field"><label for="post-visual">DESCRIÇÃO DO VISUAL</label><input id="post-visual" maxlength="300" required></div></div>
+        <div class="fields-2"><div class="field"><label for="post-views">VISUALIZAÇÕES</label><input id="post-views" type="number" min="0" step="1" required></div><div class="field"><label for="post-retention">RETENÇÃO MÉDIA (%)</label><input id="post-retention" type="number" min="0" max="100" step="any" required></div></div>
+        <div class="fields-2"><div class="field"><label for="post-likes">CURTIDAS</label><input id="post-likes" type="number" min="0" step="1" required></div><div class="field"><label for="post-comments">COMENTÁRIOS</label><input id="post-comments" type="number" min="0" step="1" required></div></div>
+        <div class="field"><label for="post-shares">COMPARTILHAMENTOS</label><input id="post-shares" type="number" min="0" step="1" required></div>
+        <button class="btn primary" type="submit">Salvar publicação</button> <button class="btn outline" id="post-reset" type="button">Limpar campos</button>
+      </form>
+      <div id="post-msg" class="status" role="status"></div><div id="post-list" class="library-list"></div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Comparação visual normalizada por idade</h3>
+      <p class="fineprint">A idade é a diferença em dias entre publicação e coleta, com mínimo de 1 dia. As barras usam escalas separadas por métrica; são médias acumuladas, não crescimento atual. Comparações não provam causalidade.</p>
+      <div class="field"><label for="chart-scope">COMPARAR</label><select id="chart-scope"><option value="selected">Apenas áudio selecionado acima</option><option value="all">Todos os áudios</option></select></div>
+      <div class="columns discovery-grid"><div><h4>Visualizações por dia</h4><div id="chart-views"></div></div><div><h4>Engajamento por dia</h4><div id="chart-engagement"></div></div></div>
+    </div>
+    <div class="notice"><b>Limitação importante:</b> o mesmo áudio pode ser usado em vários vídeos com imagens diferentes. Os registros são manuais; não determinam causalidade nem coletam o histórico da conta em segundo plano.</div>
   </section>
   <footer> XAND MUSIC RADAR · 2026 · Dados locais. Nenhum áudio capturado é enviado ou gravado. <a href="./index.html">XAND TREND ↗</a></footer>
 </main>
