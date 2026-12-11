@@ -10,10 +10,14 @@
       <Button x:Name="BackButton" Click="Back_Click" Content="← Voltar" IsEnabled="False" DockPanel.Dock="Left"/>
       <Button Click="TokFlow_Click" Content="Retornar ao TokFlow" DockPanel.Dock="Left"/>
       <Button Click="Register_Click" Content="Cadastro manual" DockPanel.Dock="Left"/>
+      <Button x:Name="CandidateButton" Click="Candidate_Click" Content="Guardar som candidato" IsEnabled="False" DockPanel.Dock="Left"/>
       <TextBlock x:Name="StatusText" Foreground="#cbd5e1" VerticalAlignment="Center" Margin="14,0,0,0" Text="Inicializando WebView2…"/>
     </DockPanel>
     <Border Grid.Row="1" CornerRadius="8" Background="#ffffff">
-      <wv2:WebView2 x:Name="Browser" NavigationStarting="Browser_NavigationStarting" NavigationCompleted="Browser_NavigationCompleted" WebMessageReceived="Browser_WebMessageReceived"/>
+      <Grid>
+        <wv2:WebView2 x:Name="Radar"/>
+        <wv2:WebView2 x:Name="Browser" Visibility="Collapsed" NavigationStarting="Browser_NavigationStarting" NavigationCompleted="Browser_NavigationCompleted"/>
+      </Grid>
     </Border>
   </Grid>
 </Window>
