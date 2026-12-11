@@ -8,12 +8,13 @@ Laboratório gratuito e local para o perfil **@xanndmusic**. O projeto está int
 - Laboratório novo: `radar-lab.html`
 - Estilo: `radar-lab.css`
 - Lógica: `radar-lab.js`
+- Aplicativo Android com WebView nativo: `android-tokflow/`
 
 O workflow `.github/workflows/publicar-site.yml` publica os quatro arquivos no GitHub Pages após commits em `main` (desde que Pages/Actions estejam habilitados no repositório).
 
 ## Funções implementadas
 
-1. Pesquisas por estilo, tipo de vocal e região; os links abrem buscas **reais do TikTok**, não simulam resultados ou um ranking.
+1. Pesquisas por estilo, tipo de vocal e região; no app Android TokFlow, a busca real abre em WebView nativo e os resultados não são simulados nem ranqueados pelo Radar.
 2. Catálogo local de músicas com título, artista, link do TikTok, gênero e vocal **informados pelo usuário**.
 3. Controle de inéditas, em avaliação, já publicadas e descartadas.
 4. Análise de áudio da aba compartilhada via **Web Audio API + getDisplayMedia**, sem baixar o vídeo: nível de sinal, porcentagem relativa de energia nos graves e **estimativa** de BPM.
@@ -39,12 +40,22 @@ A ferramenta **não lê a trilha de áudio dos iframes oficiais do TikTok**. O c
 - Gênero, vocal e emoção continuam manuais: não existe modelo validado nesta versão. A análise WASM mede nível RMS e um índice aproximado de graves de arquivos locais autorizados.
 - Não há extração automatizada de tendências, métricas de retenção ou histórico do TikTok; o registro é feito pelo usuário e/ou por importação. O oEmbed consulta exclusivamente URLs públicas conhecidas e pode falhar por CORS ou restrições; o player oficial não garante disponibilidade do som.
 - Não há API paga, backend ou GPU.
+- A busca completa do TikTok não é incorporável em iframe no navegador web comum. Para manter busca, navegação e reprodução dentro do TokFlow, o host Android usa WebView nativo; iPhone e Windows podem usar os players oficiais de vídeos públicos e o cadastro manual, mas não existe host nativo desses sistemas neste repositório.
 - Os dados locais **não sincronizam entre aparelhos**. Use Exportar JSON para fazer uma cópia ou transferir registros.
 - Sem dados suficientes, a ferramenta não deduz causa e efeito entre música, vídeo e alcance.
 
+## Navegador interno TokFlow — Android
+
+- [x] O formulário existente de estilo, vocal, referência e termo adicional monta a URL de busca real do TikTok e a envia ao WebView nativo do aplicativo.
+- [x] A busca, a navegação até a página do vídeo/som e a reprodução permanecem na mesma instância de WebView. O botão fixo **Voltar ao TokFlow** encerra o navegador e retorna ao Radar.
+- [x] O botão **Confirmar e cadastrar este som** aparece no navegador nativo. Ele só aceita páginas de vídeo ou música; título, artista e duração são conferidos e digitados manualmente, sem inferir metadados do criador do vídeo.
+- [x] O cadastro exige título, artista, link TikTok e duração inteira de pelo menos 60 segundos. O resultado retorna à página Radar e usa a chave local existente `xand-music-radar-v1`; sem migração nem perda dos registros.
+- [x] Não usa iframe para a busca, scraping, API TikTok não documentada, backend ou API paga. O player oficial por URL pública continua disponível como recurso complementar.
+- [ ] Host nativo para iPhone (WKWebView) e Windows (WebView2): tecnicamente viável, mas requer projetos e validação/distribuição específicos de cada plataforma. A versão estática não pode fornecer esse comportamento sem contornar o bloqueio de incorporação.
+
 ## Evolução — funcionalidades-descoberta
 
-- [x] Descoberta interna por até dez URLs públicas de vídeos: consulta ao oEmbed oficial e player oficial incorporado, sem interpretar a descrição do vídeo como título da música. Em caso de falha, mostrar indisponibilidade. As buscas externas existentes continuam disponíveis. Nenhum ranking ou música é inventado.
+- [x] Descoberta por até dez URLs públicas de vídeos: consulta ao oEmbed oficial e player oficial incorporado, sem interpretar a descrição do vídeo como título da música. Em caso de falha, mostrar indisponibilidade. A busca por termos é encaminhada ao WebView nativo Android; o modo web/iPhone/Windows informa a limitação da busca incorporada. Nenhum ranking ou música é inventado.
 - [ ] Descoberta automática por estilo, região ou vocal sem fornecer links: não foi encontrada API pública documentada do Creative Center para isso. A Research API requer aprovação de um projeto elegível, chave e segredo de cliente; sua consulta é de vídeos, não de um catálogo completo de músicas.
 - [x] Sugestões de inéditas com evidências: no mínimo dois formatos com três posts distintos e métricas completas em cada. Para sugerir uma faixa, exigir duração de 60–180 s, confirmação manual de disponibilidade no TikTok, gênero e vocal conhecidos e pelo menos três posts do mesmo gênero/vocal em um formato elegível. Ordem por mediana de views/dia, depois engajamento/dia e retenção. Sem evidência suficiente, não sugerir.
 - [x] Múltiplos posts vinculados a um áudio: ID do vídeo, URL, data da publicação, data da coleta, formato, descrição visual, visualizações, retenção média (%), curtidas, comentários e compartilhamentos. Um vídeo não pode pertencer a dois áudios. Editar pelo mesmo ID de vídeo; excluir apenas localmente.
@@ -71,10 +82,12 @@ O deploy existente continua copiando os mesmos quatro arquivos; nenhuma dependê
 ## Como testar
 
 1. Rode `node tests/radar.test.cjs` na raiz (Node.js, sem instalar dependências). São testes com dados sintéticos isolados e DOM simulado, não dados reais.
-2. Sirva a pasta local por HTTP em localhost, por exemplo `python -m http.server 8000`, e abra `http://localhost:8000/radar-lab.html`. A captura da aba exige navegador compatível e contexto seguro.
-3. Cole um link público completo na descoberta. Confira o player e os metadados quando o TikTok os permitir. Teste URL inválida, repetida e vídeo indisponível.
-4. Cadastre uma faixa inédita, informe gênero/vocal e confirme manualmente duração de 60–180 s e disponibilidade no TikTok. Cadastre seis posts reais em dois formatos, três por formato, com métricas e datas completas. Verifique a mensagem de insuficiência antes do mínimo e a razão da sugestão após o mínimo quando houver afinidade comprovada pelos registros.
-5. Cadastre dois posts do mesmo áudio; compare barras, altere a data da coleta e confira os valores. Edite pelo ID original, exporte JSON e CSV e importe em outro perfil de navegador para testar a transferência sem tocar nos dados reais.
-6. Selecione um arquivo de áudio autorizado, clique em analisar e confira duração, nível e índice de graves; gênero e vocal devem permanecer indeterminados. Teste novamente a captura da aba, exportação/importação e os links da versão anterior.
+2. Para o aplicativo, abra o workflow **Validar TokFlow Android** no GitHub Actions, baixe o artefato `tokflow-debug-apk` e instale o APK de depuração em um Android compatível. O build copia automaticamente os arquivos atuais do Radar para os assets do aplicativo.
+3. Sirva a pasta local por HTTP em localhost, por exemplo `python -m http.server 8000`, e abra `http://localhost:8000/radar-lab.html`. A captura da aba exige navegador compatível e contexto seguro.
+4. No app TokFlow, selecione estilo, vocal e referência e toque em **Pesquisar dentro do TokFlow**. Confirme que a busca abre no WebView, toque em um resultado, reproduza o som e use **Voltar ao TokFlow** para retornar. Na página do vídeo/som, teste o cadastro com 59 segundos (deve ser recusado) e com 60 segundos ou mais (deve ser aceito).
+5. Cole um link público completo na descoberta. Confira o player e os metadados quando o TikTok os permitir. Teste URL inválida, repetida e vídeo indisponível.
+6. Cadastre uma faixa inédita, informe gênero/vocal e confirme manualmente duração de pelo menos 60 s e disponibilidade no TikTok. Cadastre seis posts reais em dois formatos, três por formato, com métricas e datas completas. Verifique a mensagem de insuficiência antes do mínimo e a razão da sugestão após o mínimo quando houver afinidade comprovada pelos registros.
+7. Cadastre dois posts do mesmo áudio; compare barras, altere a data da coleta e confira os valores. Edite pelo ID original, exporte JSON e CSV e importe em outro perfil de navegador para testar a transferência sem tocar nos dados reais.
+8. Selecione um arquivo de áudio autorizado, clique em analisar e confira duração, nível e índice de graves; gênero e vocal devem permanecer indeterminados. Teste novamente a captura da aba, exportação/importação e os links da versão anterior.
 
 *Não expor arquivos de áudio, identificadores privados ou segredos em um repositório público.*
