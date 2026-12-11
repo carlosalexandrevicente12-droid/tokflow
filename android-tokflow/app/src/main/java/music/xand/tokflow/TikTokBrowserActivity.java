@@ -144,6 +144,7 @@ public final class TikTokBrowserActivity extends Activity {
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(browser, false);
         // Mantém cookies de primeira parte para a sessão TikTok; cookies de terceiros
         // permanecem desativados para não ampliar rastreamento entre sites.
 
