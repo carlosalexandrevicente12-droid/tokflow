@@ -46,6 +46,7 @@ public final class TikTokBrowserActivity extends Activity {
     private WebView popupWebView;
     private LinearLayout rootLayout;
     private boolean popupRedirectHandled;
+    private int lastMainFrameHttpError;
     private TextView status;
 
     public static boolean isTikTokUrl(String raw) {
@@ -161,9 +162,18 @@ public final class TikTokBrowserActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                lastMainFrameHttpError = 0;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 String webView = webViewVersionLabel();
-                if (isTikTokLoginPage(url)) {
+                if (lastMainFrameHttpError == 401 || lastMainFrameHttpError == 403
+                        || lastMainFrameHttpError == 429) {
+                    status.setText("O TikTok respondeu HTTP " + lastMainFrameHttpError
+                            + ". Pode exigir login/verificação ou estar limitando esta sessão. O TokFlow não tenta contornar o bloqueio.");
+                } else if (isTikTokLoginPage(url)) {
                     status.setText("Tela de login do TikTok carregada · " + webView
                             + ". O acesso pode exigir verificação/CAPTCHA do próprio TikTok.");
                 } else if (isTikTokContentPage(url)) {
@@ -188,6 +198,7 @@ public final class TikTokBrowserActivity extends Activity {
                 if (!request.isForMainFrame()) return;
                 int code = response.getStatusCode();
                 if (code == 401 || code == 403 || code == 429) {
+                    lastMainFrameHttpError = code;
                     status.setText("O TikTok respondeu HTTP " + code
                             + ". Pode exigir login/verificação ou estar limitando esta sessão. O TokFlow não tenta contornar o bloqueio.");
                 }
