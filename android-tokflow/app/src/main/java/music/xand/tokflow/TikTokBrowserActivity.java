@@ -7,8 +7,10 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Message;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -33,9 +35,17 @@ public final class TikTokBrowserActivity extends Activity {
     private static final int PANEL = Color.rgb(17, 27, 40);
     private static final int ACCENT = Color.rgb(204, 251, 104);
     private static final int TEXT = Color.rgb(242, 247, 250);
-    private static final String[] TIKTOK_HOSTS = {"www.tiktok.com", "m.tiktok.com", "tiktok.com", "ads.tiktok.com"};
+    // Hosts de primeira parte usados pelo site e pelas rotas de autenticação do TikTok.
+    // Provedores externos (Google/Apple etc.) continuam bloqueados dentro do WebView.
+    private static final String[] TIKTOK_HOSTS = {
+            "www.tiktok.com", "m.tiktok.com", "tiktok.com", "ads.tiktok.com",
+            "passport.tiktok.com", "login.tiktok.com"
+    };
 
     private WebView browser;
+    private WebView popupWebView;
+    private LinearLayout rootLayout;
+    private boolean popupRedirectHandled;
     private TextView status;
 
     public static boolean isTikTokUrl(String raw) {
@@ -62,6 +72,25 @@ public final class TikTokBrowserActivity extends Activity {
                 && (path.contains("/video/") || path.startsWith("/music/") || path.startsWith("/player/v1/"));
     }
 
+    private static boolean isTikTokLoginPage(String raw) {
+        if (!isTikTokUrl(raw)) return false;
+        Uri uri = Uri.parse(raw);
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+        String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase();
+        return host.equals("passport.tiktok.com")
+                || host.equals("login.tiktok.com")
+                || path.contains("/login")
+                || path.contains("/passport")
+                || path.contains("/signup");
+    }
+
+    private String webViewVersionLabel() {
+        android.content.pm.PackageInfo provider = WebView.getCurrentWebViewPackage();
+        return provider == null || provider.versionName == null
+                ? "WebView do sistema não identificado"
+                : "Android System WebView " + provider.versionName;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -76,6 +105,7 @@ public final class TikTokBrowserActivity extends Activity {
         }
 
         LinearLayout root = new LinearLayout(this);
+        rootLayout = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACKGROUND);
 
@@ -108,13 +138,14 @@ public final class TikTokBrowserActivity extends Activity {
         settings.setLoadsImagesAutomatically(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        settings.setSupportMultipleWindows(false);
+        settings.setSupportMultipleWindows(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(browser, false);
+        // Mantém cookies de primeira parte para a sessão TikTok; cookies de terceiros
+        // permanecem desativados para não ampliar rastreamento entre sites.
 
         browser.setWebViewClient(new WebViewClient() {
             @Override
@@ -122,23 +153,42 @@ public final class TikTokBrowserActivity extends Activity {
                 if (isTikTokUrl(request.getUrl().toString())) {
                     return false;
                 }
-                status.setText("Navegação fora do TikTok bloqueada para manter você no TokFlow.");
+                String host = request.getUrl().getHost();
+                status.setText("Redirecionamento para " + (host == null ? "site externo" : host)
+                        + " bloqueado por segurança. Se o login exigir provedor externo, use uma opção de acesso oferecida pelo próprio TikTok; o TokFlow não abre outra aba.");
                 return true;
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (isTikTokContentPage(url)) {
-                    status.setText("Página do vídeo/som aberta. Reproduza o áudio e confira os créditos antes de cadastrar.");
+                String webView = webViewVersionLabel();
+                if (isTikTokLoginPage(url)) {
+                    status.setText("Tela de login do TikTok carregada · " + webView
+                            + ". O acesso pode exigir verificação/CAPTCHA do próprio TikTok.");
+                } else if (isTikTokContentPage(url)) {
+                    status.setText("Vídeo/som carregado · " + webView
+                            + ". Toque no player para ouvir; disponibilidade depende do TikTok, região e direitos do áudio.");
                 } else {
-                    status.setText("Busca do TikTok carregada. Toque em um resultado para abrir o vídeo ou som.");
+                    status.setText("Busca do TikTok carregada · " + webView
+                            + ". Toque em um resultado para abrir o vídeo ou som.");
                 }
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    status.setText("O TikTok não carregou. Verifique a conexão e tente novamente.");
+                    status.setText("O TikTok não carregou. Verifique a conexão, atualize o Android System WebView e tente novamente.");
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request,
+                                            android.webkit.WebResourceResponse response) {
+                if (!request.isForMainFrame()) return;
+                int code = response.getStatusCode();
+                if (code == 401 || code == 403 || code == 429) {
+                    status.setText("O TikTok respondeu HTTP " + code
+                            + ". Pode exigir login/verificação ou estar limitando esta sessão. O TokFlow não tenta contornar o bloqueio.");
                 }
             }
         });
@@ -149,11 +199,39 @@ public final class TikTokBrowserActivity extends Activity {
                     status.setText("Carregando TikTok… " + progress + "%");
                 }
             }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
+                                          Message resultMsg) {
+                if (!isUserGesture || rootLayout == null) return false;
+                removePopupWebView();
+                popupRedirectHandled = false;
+                popupWebView = new WebView(TikTokBrowserActivity.this);
+                popupWebView.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView popup, WebResourceRequest request) {
+                        redirectPopupIntoCurrentBrowser(request.getUrl().toString());
+                        return true;
+                    }
+
+                    @Override
+                    public void onPageStarted(WebView popup, String url, android.graphics.Bitmap favicon) {
+                        if (!"about:blank".equalsIgnoreCase(url)) {
+                            redirectPopupIntoCurrentBrowser(url);
+                        }
+                    }
+                });
+                rootLayout.addView(popupWebView, new LinearLayout.LayoutParams(1, 1));
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popupWebView);
+                resultMsg.sendToTarget();
+                return true;
+            }
         });
         root.addView(browser, new LinearLayout.LayoutParams(-1, 0, 1));
 
         status = new TextView(this);
-        status.setText("Carregando busca real do TikTok…");
+        status.setText("Carregando busca real do TikTok · " + webViewVersionLabel() + "…");
         status.setTextColor(TEXT);
         status.setTextSize(12);
         status.setPadding(dp(14), dp(8), dp(14), dp(8));
@@ -167,6 +245,38 @@ public final class TikTokBrowserActivity extends Activity {
 
         setContentView(root);
         browser.loadUrl(startUrl);
+    }
+
+    private void redirectPopupIntoCurrentBrowser(String rawUrl) {
+        if (popupRedirectHandled) return;
+        popupRedirectHandled = true;
+        if (isTikTokUrl(rawUrl)) {
+            browser.loadUrl(rawUrl);
+        } else {
+            Uri uri = Uri.parse(rawUrl);
+            String host = uri.getHost();
+            status.setText("A janela solicitada tentou abrir "
+                    + (host == null ? "um site externo" : host)
+                    + ". O TokFlow mantém a navegação restrita ao TikTok e não abre outra aba.");
+        }
+        removePopupWebView();
+    }
+
+    private void removePopupWebView() {
+        if (popupWebView == null) return;
+        ViewGroup parent = (ViewGroup) popupWebView.getParent();
+        if (parent != null) parent.removeView(popupWebView);
+        popupWebView.stopLoading();
+        popupWebView.destroy();
+        popupWebView = null;
+    }
+
+    @Override
+    protected void onPause() {
+        // Persiste os cookies de primeira parte para que o login TikTok não seja perdido
+        // ao voltar ao Radar ou pausar o aplicativo.
+        CookieManager.getInstance().flush();
+        super.onPause();
     }
 
     private void confirmSong() {
@@ -269,6 +379,7 @@ public final class TikTokBrowserActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        removePopupWebView();
         if (browser != null) {
             browser.stopLoading();
             browser.destroy();

@@ -10,7 +10,7 @@ Laboratório gratuito e local para o perfil **@xanndmusic**. O projeto está int
 - Lógica: `radar-lab.js`
 - Aplicativo Android com WebView nativo: `android-tokflow/`
 
-O workflow `.github/workflows/publicar-site.yml` publica os quatro arquivos no GitHub Pages após commits em `main` (desde que Pages/Actions estejam habilitados no repositório).
+O workflow `.github/workflows/publicar-site.yml` publica os quatro arquivos no GitHub Pages após commits em `main`, desde que Pages esteja habilitado para GitHub Actions. A execução mais recente consultada falhou em `Configurar GitHub Pages` com HTTP 404 porque Pages não está habilitado/configurado; o proprietário precisa definir **Settings → Pages → Build and deployment → Source: GitHub Actions** antes do próximo deploy.
 
 ## Funções implementadas
 
@@ -40,18 +40,21 @@ A ferramenta **não lê a trilha de áudio dos iframes oficiais do TikTok**. O c
 - Gênero, vocal e emoção continuam manuais: não existe modelo validado nesta versão. A análise WASM mede nível RMS e um índice aproximado de graves de arquivos locais autorizados.
 - Não há extração automatizada de tendências, métricas de retenção ou histórico do TikTok; o registro é feito pelo usuário e/ou por importação. O oEmbed consulta exclusivamente URLs públicas conhecidas e pode falhar por CORS ou restrições; o player oficial não garante disponibilidade do som.
 - Não há API paga, backend ou GPU.
-- A busca completa do TikTok não é incorporável em iframe no navegador web comum. Para manter busca, navegação e reprodução dentro do TokFlow, o host Android usa WebView nativo; iPhone e Windows podem usar os players oficiais de vídeos públicos e o cadastro manual, mas não existe host nativo desses sistemas neste repositório.
+- A busca completa do TikTok não é incorporável em iframe no navegador web comum. A versão web/PWA informa essa limitação e não tenta iframe, scraping nem abre uma nova aba. O player oficial de vídeos públicos colados manualmente continua sendo um recurso separado.
+- O Android tem host nativo com o Radar completo. Os diretórios iOS e Windows são protótipos separados, ainda não integrados ao Radar completo nem validados em dispositivos reais.
 - Os dados locais **não sincronizam entre aparelhos**. Use Exportar JSON para fazer uma cópia ou transferir registros.
 - Sem dados suficientes, a ferramenta não deduz causa e efeito entre música, vídeo e alcance.
 
 ## Navegador interno TokFlow — Android
 
 - [x] O formulário existente de estilo, vocal, referência e termo adicional monta a URL de busca real do TikTok e a envia ao WebView nativo do aplicativo.
-- [x] A busca, a navegação até a página do vídeo/som e a reprodução permanecem na mesma instância de WebView. O botão fixo **Voltar ao TokFlow** encerra o navegador e retorna ao Radar.
+- [x] A busca e a navegação até a página do vídeo/som permanecem no WebView. O botão fixo **Voltar ao TokFlow** encerra o navegador e retorna ao Radar.
+- [ ] Login, CAPTCHA e reprodução de áudio do catálogo real ainda exigem validação manual em aparelho Android com Android System WebView atualizado e conta TikTok autorizada. A compilação e os testes sintéticos não comprovam esses itens.
 - [x] O botão **Confirmar e cadastrar este som** aparece no navegador nativo. Ele só aceita páginas de vídeo ou música; título, artista e duração são conferidos e digitados manualmente, sem inferir metadados do criador do vídeo.
 - [x] O cadastro exige título, artista, link TikTok e duração inteira de pelo menos 60 segundos. O resultado retorna à página Radar e usa a chave local existente `xand-music-radar-v1`; sem migração nem perda dos registros.
 - [x] Não usa iframe para a busca, scraping, API TikTok não documentada, backend ou API paga. O player oficial por URL pública continua disponível como recurso complementar.
-- [ ] Host nativo para iPhone (WKWebView) e Windows (WebView2): tecnicamente viável, mas requer projetos e validação/distribuição específicos de cada plataforma. A versão estática não pode fornecer esse comportamento sem contornar o bloqueio de incorporação.
+- [ ] iPhone (WKWebView) e Windows (WebView2): existem protótipos em `ios-tokflow/` e `windows-tokflow/`, mas ainda não carregam o Radar completo nem têm validação real. Não anunciar como suporte pronto.
+- [x] Web/PWA: limitação explícita no Radar. A busca completa não é incorporada em iframe e nenhum link TikTok é aberto em nova aba pela seção de pesquisa; os players oficiais de vídeos públicos colados manualmente permanecem separados.
 
 ## Evolução — funcionalidades-descoberta
 
