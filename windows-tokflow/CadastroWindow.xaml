@@ -1,0 +1,17 @@
+<Window x:Class="TokFlow.Windows.CadastroWindow" Title="Cadastro manual" Width="520" Height="430" WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+  <Grid Margin="22">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <TextBlock x:Name="Counter" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
+    <StackPanel Grid.Row="1">
+      <Label Target="NameBox">Nome *</Label><TextBox x:Name="NameBox" Margin="0,0,0,8"/>
+      <Label Target="UserBox">Usuário TikTok *</Label><TextBox x:Name="UserBox" Margin="0,0,0,8"/>
+      <Label Target="UrlBox">URL</Label><TextBox x:Name="UrlBox" Margin="0,0,0,8" Text="https://www.tiktok.com/@"/>
+      <Label Target="CategoryBox">Categoria</Label><TextBox x:Name="CategoryBox" Margin="0,0,0,8"/>
+      <Label Target="NotesBox">Observação</Label><TextBox x:Name="NotesBox" Height="55" TextWrapping="Wrap" AcceptsReturn="True"/>
+      <TextBlock x:Name="ErrorText" Foreground="#b91c1c" Margin="0,8,0,0"/>
+    </StackPanel>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Click="Cancel_Click" Content="Cancelar"/><Button Click="Save_Click" Content="Salvar" IsDefault="True"/>
+    </StackPanel>
+  </Grid>
+</Window>
