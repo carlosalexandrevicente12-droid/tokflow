@@ -1,0 +1,41 @@
+name: Validar hosts TokFlow
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ios-tokflow/**'
+      - 'windows-tokflow/**'
+      - '.github/workflows/validar-hosts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: windows-tokflow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compilar host WebView2
+        run: dotnet build --configuration Release
+
+  ios-static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar arquivos Swift e contrato
+        shell: bash
+        run: |
+          test -f ios-tokflow/TokFlowApp.swift
+          test -f ios-tokflow/TokFlowHostViewController.swift
+          test -f ios-tokflow/TikTokBrowserViewController.swift
+          grep -q 'WKWebView' ios-tokflow/TokFlowHostViewController.swift
+          grep -q 'duration >= 60' ios-tokflow/TikTokBrowserViewController.swift
+          grep -q 'tokflow:song-confirmed' ios-tokflow/TokFlowHostViewController.swift
