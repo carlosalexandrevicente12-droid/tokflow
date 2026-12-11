@@ -56,11 +56,11 @@
         <div class="field"><label for="search-style">ESTILO MUSICAL</label><select id="search-style">
           <option value="melodic techno">Melodic Techno</option><option value="progressive house">Progressive House</option><option value="bass house">Bass House</option><option value="tech house">Tech House</option><option value="deep house">Deep House</option><option value="techno">Techno</option><option value="edm">EDM</option><option value="house music">House</option><option value="electronic music">Eletrônica geral</option>
         </select></div>
-        <div class="fields-2"><div class="field"><label for="search-vocal">VOCAL</label><select id="search-vocal"><option value="female vocal">Feminino</option><option value="male vocal">Masculino</option><option value="vocal">Qualquer vocal</option></select></div><div class="field"><label for="search-region">REFERÊNCIA</label><select id="search-region"><option value="brasil">Brasil</option><option value="">Internacional</option></select></div></div>
+        <div class="fields-2"><div class="field"><label for="search-vocal">VOCAL</label><select id="search-vocal"><option value="female vocal">Feminino</option><option value="male vocal">Masculino</option><option value="vocal">Qualquer vocal</option><option value="instrumental">Instrumental</option><option value="">Sem preferência</option></select></div><div class="field"><label for="search-region">REFERÊNCIA</label><select id="search-region"><option value="brasil">Brasil</option><option value="">Internacional</option></select></div></div>
         <div class="field"><label for="search-extra">TERMO ADICIONAL</label><input id="search-extra" placeholder="Ex.: dark, energetic, remix, viral..."></div>
         <button id="search-button" class="btn primary wide" type="button">Pesquisar dentro do TokFlow</button>
-        <p class="fineprint">A busca usa estilo, vocal e referência como termos textuais; eles não são filtros oficiais do TikTok. No app Android TokFlow, a página real abre em WebView nativo, sem iframe.</p>
-        <div id="browser-status" class="status browser-note" role="status">Use o app Android TokFlow para pesquisar, abrir vídeos e ouvir sons dentro do mesmo aplicativo. O TikTok bloqueia a incorporação da busca em navegadores web comuns.</div>
+        <p class="fineprint">A busca usa estilo, vocal e referência como termos textuais; eles não são filtros oficiais do TikTok. Nos hosts nativos, a página real abre em WebView, sem iframe.</p>
+        <div id="browser-status" class="status browser-note" role="status">Use o app nativo TokFlow para pesquisar, abrir vídeos e ouvir sons dentro do mesmo aplicativo. O TikTok bloqueia a incorporação da busca em navegadores web comuns.</div>
       </div>
       <div class="panel playlist">
         <div class="playlist-head"><span class="playlist-icon">♫</span><div><h3>Fontes para encontrar sons</h3><p>Explore tendências e depois cadastre os links que interessarem.</p></div></div>
@@ -69,6 +69,20 @@
         <a id="open-bass-house-search" href="https://www.tiktok.com/search?q=bass%20house%20female%20vocal" class="source-row"><span class="source-symbol">03</span><span><b>Bass House feminino</b><small>Voz + grave para testar no radar</small></span><span>↗</span></a>
         <a id="open-tiktok-studio" href="https://www.tiktok.com/tiktokstudio/content" class="source-row"><span class="source-symbol">04</span><span><b>Seus próprios vídeos</b><small>Confira o que já publicou</small></span><span>↗</span></a>
       </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h3>Radar XAND — pesquisa e fila de candidatos</h3>
+      <p class="fineprint">Abra uma pesquisa real, explore o resultado e guarde o link de um vídeo ou som. No Windows, use também o botão nativo Guardar som candidato. Nenhuma música ou métrica é gerada automaticamente.</p>
+      <div class="field"><label for="discovery-mode">ESTRATÉGIA</label><select id="discovery-mode"><option value="underground">Underground / novos sons</option><option value="remix">Remixes e edits</option><option value="release">Lançamentos</option><option value="drop">Drops e basslines</option></select></div>
+      <button class="btn primary" type="button" id="discovery-search">Explorar estratégia no TikTok</button>
+      <div class="field"><label for="discovery-profile">PERFIL CONCORRENTE (USUÁRIO)</label><input id="discovery-profile" placeholder="@perfil"></div>
+      <button class="btn outline" type="button" id="discovery-open-profile">Explorar perfil dentro do TokFlow</button>
+      <div class="field"><label for="candidate-url">LINK REAL DO SOM OU VÍDEO</label><input id="candidate-url" placeholder="https://www.tiktok.com/music/..."></div>
+      <button class="btn primary" type="button" id="candidate-add">Guardar candidato</button>
+      <button class="btn outline" type="button" id="candidate-export">Exportar fila JSON</button>
+      <div class="status" id="candidate-status" role="status">Nenhum candidato avaliado.</div>
+      <p class="fineprint">Classificação assistida: afinidade, originalidade e impacto são avaliações humanas de 1 a 5, não previsões de visualizações. As três notas são necessárias para ordenar os candidatos.</p>
+      <div id="candidate-list" class="library-list"></div>
     </div>
     <div class="panel" style="margin-top:16px">
       <h3>Descoberta interna — vídeos públicos do TikTok</h3>

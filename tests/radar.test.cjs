@@ -25,7 +25,7 @@ async function runTests(source,html,URLImpl){
   const mockFetch=async url=>{if(fetchFail)throw Error('CORS');if(!url.startsWith('https://www.tiktok.com/oembed?url='))throw Error('Fonte inválida');return {ok:true,json:async()=>({provider_name:'TikTok',title:'<script>teste</script>',author_name:'Criador de teste'})};};
   const openedUrls=[];
   const mockWindow={addEventListener(){},TokFlowNative:{openTikTok(url){openedUrls.push(url);}}};
-  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);\s*$/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,buildTikTokSearchUrl,explore,openTikTokUrl,registerNativeSong,tracks};})();');
+  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);\s*$/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,buildTikTokSearchUrl,explore,openTikTokUrl,registerNativeSong,tracks,candidateUrl,reviewScore,addCandidate};})();');
   const api=new Function('document','window','localStorage','Option','URL','fetch','AbortController','setTimeout','clearTimeout',instrumented)(doc,mockWindow,local,Opt,mockURL,mockFetch,class{abort(){}},()=>0,()=>{});
   check(nodes.get('suggestions').textContent.includes('Dados insuficientes'),'estado inicial');
   check(api.officialVideo('https://www.tiktok.com/@x/video/1234567890?foo=1').id==='1234567890','URL oficial');
@@ -75,6 +75,14 @@ async function runTests(source,html,URLImpl){
   check(api.tracks[0].title==='Título exato'&&api.tracks[0].artist==='Artista exato'&&api.tracks[0].duration===60&&api.tracks[0].verifiedTikTok===true,'créditos e duração preservados');
   const beforeShort=api.tracks.length;
   check(!api.registerNativeSong({title:'Som curto',artist:'Artista',duration:59,url:'https://www.tiktok.com/@x/video/1234567888'})&&api.tracks.length===beforeShort,'bloqueio de som abaixo de 60 s');
+  check(api.candidateUrl('https://www.tiktok.com/@x/video/1234567890?tracking=1')==='https://www.tiktok.com/@x/video/1234567890','normalizar candidato');
+  check(!api.candidateUrl('https://www.tiktok.com.evil/@x/video/1234567890'),'rejeitar domínio falso');
+  check(!api.candidateUrl('https://www.tiktok.com/search?q=house'),'rejeitar página de busca');
+  check(api.reviewScore({fit:5,novelty:4,impact:3})===86,'nota editorial ponderada');
+  check(api.reviewScore({fit:5,novelty:null,impact:3})===null,'não pontuar sem evidência');
+  check(api.addCandidate('https://www.tiktok.com/@x/video/1234567890'),'guardar candidato real');
+  check(!api.addCandidate('https://www.tiktok.com/@x/video/1234567890?x=1'),'deduplicar candidato');
+  check(JSON.parse(storage.get('xand-discovery-queue-v1')).length===1,'persistir fila independente');
   return count;
 }
 const root=path.join(__dirname,'..');

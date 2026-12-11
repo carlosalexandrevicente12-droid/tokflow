@@ -203,7 +203,7 @@
     if(!url){setMessage('browser-status','Link do TikTok inválido.',true);return false;}
     const bridge=window.TokFlowNative;
     if(!bridge || (typeof bridge.openTikTok!=='function' && typeof bridge.postMessage!=='function')){
-      setMessage('browser-status','O navegador interno exige o app Android TokFlow. O TikTok bloqueia a incorporação de páginas de busca em navegadores web comuns; nenhuma aba externa foi aberta.',true);
+      setMessage('browser-status','O navegador interno exige um host nativo do TokFlow. O TikTok bloqueia a incorporação de páginas de busca em navegadores web comuns; nenhuma aba externa foi aberta.',true);
       return false;
     }
     try {
@@ -691,6 +691,88 @@
     }catch(err){setMessage('local-audio-result','Não foi possível analisar: '+String(err.message||err),true);}
     finally{if(decoder)await decoder.close().catch(()=>{});button.disabled=false;input.disabled=false;input.value='';}
   }
+  const CANDIDATE_KEY='xand-discovery-queue-v1';
+  function candidateUrl(raw) {
+    try {
+      const u=new URL(String(raw||'').trim());
+      if(u.protocol!=='https:'||!['www.tiktok.com','tiktok.com','m.tiktok.com'].includes(u.hostname)||u.port||u.username||u.password)return '';
+      const path=u.pathname.replace(/\/+$/,'');
+      if(!/^\/(?:@[\w.]+\/video\/\d+|music\/[^/]+-\d+)$/.test(path))return '';
+      return 'https://www.tiktok.com'+path;
+    }catch{return '';}
+  }
+  function reviewScore(c) {
+    const vals=[c.fit,c.novelty,c.impact];
+    return vals.every(v=>Number.isInteger(v)&&v>=1&&v<=5)?Math.round((c.fit*0.5+c.novelty*0.3+c.impact*0.2)*20):null;
+  }
+  function readCandidates() {
+    try {
+      const data=JSON.parse(localStorage.getItem(CANDIDATE_KEY)||'[]');
+      if(!Array.isArray(data))return [];
+      const seen=new Set();
+      return data.slice(0,1000).filter(c=>c&&candidateUrl(c.url)&&!seen.has(candidateUrl(c.url))&&seen.add(candidateUrl(c.url))).map(c=>({...c,url:candidateUrl(c.url)}));
+    }catch{return [];}
+  }
+  let candidates=readCandidates();
+  function saveCandidates(next) {
+    try {localStorage.setItem(CANDIDATE_KEY,JSON.stringify(next));candidates=next;return true;}
+    catch{setMessage('candidate-status','Não foi possível salvar a fila local.',true);return false;}
+  }
+  function addCandidate(raw) {
+    const url=candidateUrl(raw);
+    if(!url||candidates.some(c=>c.url===url)||candidates.length>=1000){
+      setMessage('candidate-status','Link de vídeo/som inválido, repetido ou fila cheia.',true);return false;
+    }
+    if(!saveCandidates([...candidates,{url,added:new Date().toISOString(),title:'',fit:null,novelty:null,impact:null,state:'pending'}]))return false;
+    renderCandidates();setMessage('candidate-status','Candidato guardado. Ouça e avalie antes de selecionar.');
+    return true;
+  }
+  function renderCandidates() {
+    const list=$('candidate-list');list.replaceChildren();
+    const sorted=[...candidates].sort((a,b)=>Number(a.state==='rejected')-Number(b.state==='rejected')||(reviewScore(b)??-1)-(reviewScore(a)??-1));
+    for(const c of sorted){
+      const item=document.createElement('article');item.className='panel';
+      const title=document.createElement('h4');title.textContent=c.title||'Som ainda não identificado';
+      const caption=document.createElement('p');caption.className='fineprint';caption.textContent=(reviewScore(c)===null?'Sem notas completas':'Afinidade editorial: '+reviewScore(c)+'/100')+' · '+({pending:'Em avaliação',approved:'Aprovado por você',rejected:'Rejeitado'}[c.state]||'Em avaliação');
+      const name=document.createElement('input');name.value=c.title||'';name.placeholder='Nome do som (conferido)';name.setAttribute('aria-label','Nome do som');
+      const scores={};
+      const fields=document.createElement('div');fields.className='fields-2';
+      for(const [key,label] of [['fit','Afinidade XAND'],['novelty','Originalidade'],['impact','Impacto musical']]){
+        const wrap=document.createElement('div');wrap.className='field';
+        const lab=document.createElement('label');lab.textContent=label+' (1–5)';
+        const input=document.createElement('input');input.type='number';input.min='1';input.max='5';input.step='1';input.value=c[key]??'';input.setAttribute('aria-label',label);
+        scores[key]=input;wrap.append(lab,input);fields.append(wrap);
+      }
+      const actions=document.createElement('div');actions.className='entry-actions';
+      function action(label,fn){const b=document.createElement('button');b.type='button';b.className='mini-btn';b.textContent=label;b.addEventListener('click',fn);actions.append(b);}
+      function update(state){
+        const values={};
+        for(const key of Object.keys(scores)){const raw=scores[key].value;const n=Number(raw);if(raw!==''&&(!Number.isInteger(n)||n<1||n>5)){setMessage('candidate-status','Use notas inteiras de 1 a 5.',true);return;}values[key]=raw===''?null:n;}
+        if(state==='approved'&&reviewScore(values)===null){setMessage('candidate-status','Complete as três notas para aprovar.',true);return;}
+        if(saveCandidates(candidates.map(x=>x.url===c.url?{...x,...values,title:name.value.trim().slice(0,180),state}:x))){renderCandidates();setMessage('candidate-status','Avaliação guardada.');}
+      }
+      action('Ouvir no TikTok',()=>openTikTokUrl(c.url));
+      action('Salvar avaliação',()=>update(c.state||'pending'));
+      action('Aprovar',()=>update('approved'));
+      action('Rejeitar',()=>update('rejected'));
+      action('Preparar cadastro',()=>{resetForm();$('track-url').value=c.url;$('track-title').value=name.value.trim().slice(0,180);$('track-status').value='candidate';$('biblioteca').scrollIntoView({behavior:'smooth',block:'start'});setMessage('track-status-msg','Confira artista, gênero, vocal e duração. Salve apenas após conferir o som.');});
+      item.append(title,caption,name,fields,actions);list.append(item);
+    }
+  }
+  window.TokFlowAddCandidate=detail=>addCandidate(detail?.url);
+  $('candidate-add').addEventListener('click',()=>{if(addCandidate($('candidate-url').value))$('candidate-url').value='';});
+  $('candidate-export').addEventListener('click',()=>downloadFile('tokflow-discovery-queue.json',JSON.stringify(candidates,null,2),'application/json'));
+  $('discovery-search').addEventListener('click',()=>{
+    const modes={underground:'underground new music',remix:'remix edit',release:'new release',drop:'bassline drop'};
+    const terms=[$('search-style').value,$('search-vocal').value,$('search-region').value,modes[$('discovery-mode').value],$('search-extra').value.trim().slice(0,80)].filter(Boolean).join(' ');
+    openTikTokUrl('https://www.tiktok.com/search?q='+encodeURIComponent(terms));
+  });
+  $('discovery-open-profile').addEventListener('click',()=>{
+    const name=$('discovery-profile').value.trim().replace(/^@/,'');
+    if(!/^[a-zA-Z0-9_.]{1,24}$/.test(name)){setMessage('candidate-status','Informe um usuário TikTok válido.',true);return;}
+    openTikTokUrl('https://www.tiktok.com/@'+name);
+  });
+  renderCandidates();
   $('local-analyze').addEventListener('click',analyzeLocalAudio);
   $('search-button').addEventListener('click',explore);
   $('open-creative-center').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://ads.tiktok.com/business/creativecenter/');});
