@@ -11,8 +11,8 @@ const server=http.createServer((req,res)=>{
   if(!files[pathname]){res.writeHead(404);res.end();return;}
   res.writeHead(200,{'Content-Type':files[pathname]});res.end(fs.readFileSync(path.join(root,pathname.slice(1))));
 });
-function wav(frequency){
-  const rate=48000,n=rate,b=Buffer.alloc(44+n*2);
+function wav(frequency,seconds=1,rate=48000){
+  const n=rate*seconds,b=Buffer.alloc(44+n*2);
   b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);
   for(let i=0;i<n;i++)b.writeInt16LE(Math.round(16384*Math.sin(2*Math.PI*frequency*i/rate)),44+2*i);
   return b;
@@ -69,6 +69,19 @@ async function main(){
     assert.equal(await page.locator('#stat-total').textContent(),'2');
     assert.equal(await page.locator('#audio-profile option').count(),4,'quatro perfis sonoros');
     assert.equal(await page.locator('#blind-files').getAttribute('multiple'),'', 'teste cego aceita conjunto de arquivos');
+    const referenceIds=['pos-soft-breath','pos-orda','pos-ongky','neg-out-of-my-body','neg-wanna-make-love','neg-the-light','neg-leave-you-there','neg-welcome-to-the-opera','neg-breathe-in','neg-higher-power','neg-half-light','neg-hollow','neg-explore-your-future'];
+    const blindFixture=wav(80,60,8000);
+    await page.locator('#blind-files').setInputFiles(referenceIds.map((_,i)=>({name:'blind-'+String(i+1).padStart(2,'0')+'.wav',mimeType:'audio/wav',buffer:blindFixture})));
+    assert.equal(await page.locator('#blind-file-map .blind-map-row').count(),13);
+    for(let i=0;i<referenceIds.length;i++)await page.locator('#blind-file-map select').nth(i).selectOption(referenceIds[i]);
+    assert.equal(await page.locator('#blind-run').isEnabled(),true);
+    await page.click('#blind-run');
+    await page.locator('#blind-result').filter({hasText:'13 amostras analisadas'}).waitFor({timeout:120000});
+    assert.equal(await page.locator('#blind-predictions .blind-result-row').count(),13);
+    await page.click('#blind-reveal');
+    await page.locator('#blind-result').filter({hasText:'Gabarito revelado'}).waitFor();
+    assert.equal(await page.locator('#blind-predictions .blind-metrics').count(),1);
+    assert.equal(await page.locator('#blind-predictions .blind-result-row').count(),13);
     await page.locator('#suggestions').filter({hasText:'Inédita sintética'}).waitFor();
     for(const frequency of [0,80,1000]){
       await page.locator('#local-audio').setInputFiles({name:'teste.wav',mimeType:'audio/wav',buffer:wav(frequency)});
@@ -83,7 +96,7 @@ async function main(){
     await page.goto(base+'/index.html');
     await page.locator('a[href="./radar-lab.html"]').first().waitFor();
     assert.deepEqual(errors,[]);
-    console.log('Chromium: descoberta simulada, cadastro, seis posts, sugestão, gráficos, exportação, recarga, perfis sonoros, análise acústica local e layout móvel aprovados.');
+    console.log('Chromium: descoberta simulada, cadastro, seis posts, sugestão, gráficos, exportação, recarga, perfis sonoros, análise acústica local, fluxo cego com 13 WAV sintéticos e layout móvel aprovados.');
   }finally{
     if(browser)await browser.close();
     await new Promise(resolve=>server.close(resolve));
