@@ -135,6 +135,45 @@
       <div id="local-audio-result" class="status" role="status">Nenhum arquivo analisado.</div>
       <p class="fineprint">A classificação do nível é relativa: baixo abaixo de −24 dBFS, médio de −24 a −12 dBFS, alto a partir de −12 dBFS; não é avaliação de masterização ou intensidade musical. Gênero e vocal permanecem manuais.</p>
     </div>
+    <div class="panel audio-profile-panel" style="margin-top:16px">
+      <div class="profile-heading"><div><span class="section-kicker">03 / PERFIS PADRÃO</span><h3>Assinatura sonora XAND</h3></div><span class="section-tag">LOCAL · HEURÍSTICO</span></div>
+      <p class="fineprint">Quatro perfis iniciais para comparar características acústicas, não para declarar gênero. Os intervalos são hipóteses de partida baseadas no direcionamento editorial informado; ainda precisam ser calibrados com os áudios reais das referências positivas e negativas.</p>
+      <div class="fields-2">
+        <div class="field"><label for="audio-profile">PERFIL DE REFERÊNCIA</label><select id="audio-profile">
+          <option value="night-drive">XAND Night Drive — padrão principal</option>
+          <option value="ethereal-vocal">Ethereal Vocal — voz emocional</option>
+          <option value="rolling-deep">Rolling Deep Groove — grave rolante</option>
+          <option value="hypnotic-instrumental">Hypnotic Instrumental — hipnótico sem vocal</option>
+        </select></div>
+        <div class="field"><label for="audio-vocal">VOCAL (CONFERÊNCIA HUMANA)</label><select id="audio-vocal">
+          <option value="unknown">Ainda não avaliado</option>
+          <option value="airy">Etéreo / suave</option>
+          <option value="emotional">Emocional / expressivo</option>
+          <option value="neutral">Neutro</option>
+          <option value="powerful">Forte / festival</option>
+          <option value="none">Instrumental / sem vocal</option>
+        </select></div>
+      </div>
+      <div id="audio-profile-description" class="profile-description" role="status"></div>
+      <div id="audio-profile-result" class="status" role="status">Analise um arquivo local ou capture o áudio da aba para comparar com o perfil.</div>
+      <div id="audio-feature-summary" class="audio-feature-grid"></div>
+      <div class="profile-actions"><button class="btn outline" id="save-local-analysis" type="button" disabled>Vincular análise à música selecionada</button></div>
+      <p class="fineprint">A análise mede BPM aproximado, distribuição de energia por bandas, brilho espectral, densidade de ataques e evolução de energia. Não reconhece automaticamente vocal, letra, gênero, atualidade da produção, groove percebido ou qualidade artística. Resultado é triagem técnica; a audição humana continua obrigatória.</p>
+    </div>
+    <div class="panel blind-panel" style="margin-top:16px">
+      <div class="profile-heading"><div><span class="section-kicker">04 / VALIDAÇÃO</span><h3>Teste cego — aprovadas × rejeitadas</h3></div><span class="section-tag">13 REFERÊNCIAS</span></div>
+      <p class="fineprint">Carregue um trecho autorizado para cada uma das 13 referências conhecidas. Associe cada arquivo ao nome correto; a classificação recebe somente as características extraídas. O rótulo aprovado/reprovado fica separado e só é revelado depois das previsões. Arquivos são analisados na memória deste dispositivo e não são enviados nem armazenados.</p>
+      <div class="field"><label for="blind-files">13 ARQUIVOS DE ÁUDIO (60–180 S CADA, ATÉ 40 MB POR ARQUIVO)</label><input id="blind-files" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" multiple></div>
+      <div id="blind-file-map" class="blind-file-map"></div>
+      <div class="blind-actions">
+        <button class="btn primary" id="blind-run" type="button" disabled>Executar teste cego</button>
+        <button class="btn outline" id="blind-reveal" type="button" disabled>Revelar gabarito</button>
+        <button class="btn outline" id="blind-reset" type="button">Limpar teste</button>
+      </div>
+      <div id="blind-result" class="status" role="status">Aguardando os 13 arquivos e a associação com as referências.</div>
+      <div id="blind-predictions" class="blind-results"></div>
+      <p class="fineprint">Conjunto de referência informado pelo Alexandre: aprovadas — Soft Breath (DJ DEMON), ORDA e Ongky.1; rejeitadas — Out Of My Body, Wanna Make Love, The Light, Leave You There, Welcome To The Opera, Breathe In, Higher Power, Half Light, Hollow e Explore Your Future. A amostra é pequena (3 positivas e 10 negativas): o resultado é exploratório, não prova generalização. Não ajustar os limites com o mesmo conjunto e depois apresentar a mesma medição como validação independente.</p>
+    </div>
   </section>
   <section id="biblioteca" class="section">
     <div class="section-title"><div><span class="section-kicker">03 / ORGANIZAÇÃO</span><h2>Minha biblioteca <span class="section-dim">▤</span></h2><p>Guarde links e compare diferentes músicas sem repetir as que já publicou.</p></div><span class="section-tag">ARMAZENAMENTO LOCAL</span></div>

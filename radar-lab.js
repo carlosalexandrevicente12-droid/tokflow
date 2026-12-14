@@ -6,6 +6,28 @@
   const KEY = 'xand-music-radar-v1';
   const $ = (id) => document.getElementById(id);
   const STATUS = {new:'Inédita',candidate:'Em avaliação',used:'Já publicada',discarded:'Descartada'};
+  // Perfis heurísticos iniciais. Não são modelos treinados nem rótulos de gênero.
+  const AUDIO_PROFILES = {
+    'night-drive': {name:'XAND Night Drive',description:'Atmosfera noturna, grave profundo e rolante, energia controlada e progressão gradual. Perfil principal do XAND.',bpm:[118,126],bassPct:[15,44],subBassPct:[4,25],centroidHz:[300,2600],onsetsPerMin:[45,165],progressionDb:[-4,7],threshold:72,vocal:'airy'},
+    'ethereal-vocal': {name:'Ethereal Vocal',description:'Base melodic/deep com voz suave ou emocional, brilho moderado e desenvolvimento sem explosão de festival.',bpm:[118,124],bassPct:[12,40],subBassPct:[3,22],centroidHz:[500,3200],onsetsPerMin:[40,150],progressionDb:[-4,8],threshold:70,vocal:'airy'},
+    'rolling-deep': {name:'Rolling Deep Groove',description:'Deep/tech house com kick firme, rolling bass, groove constante e densidade rítmica controlada.',bpm:[120,126],bassPct:[18,48],subBassPct:[6,28],centroidHz:[300,2400],onsetsPerMin:[75,205],progressionDb:[-5,5],threshold:72,vocal:'optional'},
+    'hypnotic-instrumental': {name:'Hypnotic Instrumental',description:'Faixa instrumental hipnótica, grave sustentado, textura escura e evolução gradual sem vocal dominante.',bpm:[118,126],bassPct:[15,42],subBassPct:[5,26],centroidHz:[250,2200],onsetsPerMin:[55,180],progressionDb:[-5,5],threshold:72,vocal:'none'}
+  };
+  const BLIND_REFERENCES = [
+    {id:'pos-soft-breath',name:'Soft Breath — DJ DEMON',label:'approved'},
+    {id:'pos-orda',name:'ORDA',label:'approved'},
+    {id:'pos-ongky',name:'Ongky.1',label:'approved'},
+    {id:'neg-out-of-my-body',name:'Out Of My Body',label:'rejected'},
+    {id:'neg-wanna-make-love',name:'Wanna Make Love',label:'rejected'},
+    {id:'neg-the-light',name:'The Light',label:'rejected'},
+    {id:'neg-leave-you-there',name:'Leave You There',label:'rejected'},
+    {id:'neg-welcome-to-the-opera',name:'Welcome To The Opera',label:'rejected'},
+    {id:'neg-breathe-in',name:'Breathe In',label:'rejected'},
+    {id:'neg-higher-power',name:'Higher Power',label:'rejected'},
+    {id:'neg-half-light',name:'Half Light',label:'rejected'},
+    {id:'neg-hollow',name:'Hollow',label:'rejected'},
+    {id:'neg-explore-your-future',name:'Explore Your Future',label:'rejected'}
+  ];
   let tracks = readStored();
   let selectedId = null;
   let mediaStream = null;
@@ -19,7 +41,13 @@
   let previousBass = 0;
   let recentBass = [];
   let peaks = [];
-  let captured = {frames:0, bassSum:0, sec:0, bpm:null, bassPct:null, db:null};
+  let captured = {frames:0, bassSum:0, sec:0, bpm:null, bassPct:null, db:null, features:null};
+  let featureFrames = [];
+  let lastLocalAnalysis = null;
+  let blindAssignments = [];
+  let blindPredictions = null;
+  let blindAnswerKey = null;
+  let blindRunning = false;
 
   function readStored() {
     try {
@@ -95,6 +123,7 @@
     $('track-verified').value=record?.verifiedTikTok?'yes':'no';
     $('open-track').disabled=!(record && cleanUrl(record.url));
     $('save-capture').disabled=!(record && captured.sec>=8);
+    $('save-local-analysis').disabled=!(record && Boolean(lastLocalAnalysis));
   }
   function resetForm() {
     selectedId=null;fillForm(null);
@@ -166,6 +195,7 @@
           t.duration?'<span class="tag">'+escapeText(t.duration)+' s</span>':'',
           t.verifiedTikTok?'<span class="tag positive">TikTok conferido</span>':'',
           t.analysis?'<span class="tag positive">BPM '+(t.analysis.bpm===null?'indeterminado':escapeText(t.analysis.bpm))+' · graves '+escapeText(t.analysis.bassPct)+'%</span>':'',
+          Number.isFinite(t.analysis?.profileScore)?'<span class="tag">Perfil '+escapeText(t.analysis.profileScore)+'/100</span>':'',
           t.views!==null && t.views!==undefined?'<span class="tag">'+showNumber(t.views)+' views</span>':''
         ].join('');
         const id=escapeText(t.id);
@@ -179,6 +209,7 @@
     counted.forEach(t=>{const genre=t.genre||'Não classificado';byGenre.set(genre,(byGenre.get(genre)||0)+1);});
     $('genre-breakdown').innerHTML=byGenre.size ? Array.from(byGenre).sort((a,b)=>b[1]-a[1]).map(([name,n])=>'<div class="genre-row"><span>'+escapeText(name)+'</span><strong>'+showNumber(n)+'</strong></div>').join('') : 'Nenhuma visualização cadastrada.';
     $('save-capture').disabled=!(selected() && captured.sec>=8);
+    $('save-local-analysis').disabled=!(selected() && Boolean(lastLocalAnalysis));
     renderPosts();renderSuggestions();renderCharts();
   }
   function onLibraryClick(event) {
@@ -355,7 +386,8 @@
     }
   }
   function resetCaptured() {
-    captured={frames:0,bassSum:0,sec:0,bpm:null,bassPct:null,db:null};
+    captured={frames:0,bassSum:0,sec:0,bpm:null,bassPct:null,db:null,features:null};
+    featureFrames=[];
     recentBass=[];peaks=[];lastMeasure=0;previousBass=0;
     text('live-bpm','—');text('live-bass','—');text('live-level','—');text('live-time','0s');
     $('save-capture').disabled=true;
@@ -418,6 +450,8 @@
       captured.bassPct=captured.frames?Math.round(captured.bassSum/captured.frames):null;
       captured.db=db;
       captured.bpm=estimateBpm();
+      featureFrames.push(spectrumFrame(byte,hz,rms,elapsed));
+      if(featureFrames.length>2200)featureFrames.shift();
       text('live-bpm',captured.bpm===null?'—':'≈ '+captured.bpm);
       text('live-bass',rms>.003?Math.round(percentage)+'%':'—');
       text('live-level',db>-80?db.toFixed(0)+' dBFS':'Silêncio');
@@ -471,6 +505,8 @@
     if(audioSource){try{audioSource.disconnect();}catch{}audioSource=null;}
     if(analyzer){try{analyzer.disconnect();}catch{}analyzer=null;}
     if(ctx){ctx.close().catch(()=>{});ctx=null;}
+    captured.features=featuresFromFrames(featureFrames,captured.sec,captured.bpm);
+    if(captured.features)renderAudioProfile(captured.features,'captura da aba');
     $('start-capture').disabled=false;$('stop-capture').disabled=true;
     $('live-dot').classList.remove('active');text('live-label','CAPTURA DESLIGADA');text('stat-live','Parada');
     spectrumBars.forEach(bar=>bar.style.height='2%');
@@ -485,7 +521,9 @@
       setMessage('capture-status','Reproduza pelo menos 8 segundos de áudio audível antes de salvar.',true);return;
     }
     const previous=record.analysis;
-    record.analysis={bpm:captured.bpm,bassPct:captured.bassPct,db:Math.round(captured.db),seconds:captured.sec,capturedAt:new Date().toISOString(),method:'Web Audio / getDisplayMedia'};
+    const features=captured.features||featuresFromFrames(featureFrames,captured.sec,captured.bpm);
+    const profile=scoreAudioProfile(features,$('audio-profile').value);
+    record.analysis={...(record.analysis||{}),bpm:captured.bpm,bassPct:captured.bassPct,db:Math.round(captured.db),seconds:captured.sec,features,profileId:$('audio-profile').value,profileScore:profile.score,profileCoverage:profile.coverage,vocalTag:$('audio-vocal').value,capturedAt:new Date().toISOString(),method:'Web Audio / getDisplayMedia'};
     if(!persist()){record.analysis=previous;setMessage('capture-status','Não foi possível salvar as medições.',true);return;}
     render();
     setMessage('capture-status','Medições vinculadas a "'+record.title+'". São estimativas, não identificação automática do gênero.');
