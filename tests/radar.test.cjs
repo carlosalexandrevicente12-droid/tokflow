@@ -25,7 +25,7 @@ async function runTests(source,html,URLImpl){
   const mockFetch=async url=>{if(fetchFail)throw Error('CORS');if(!url.startsWith('https://www.tiktok.com/oembed?url='))throw Error('Fonte inválida');return {ok:true,json:async()=>({provider_name:'TikTok',title:'<script>teste</script>',author_name:'Criador de teste'})};};
   const openedUrls=[];
   const mockWindow={addEventListener(){},TokFlowNative:{openTikTok(url){openedUrls.push(url);}}};
-  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);\s*$/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,buildTikTokSearchUrl,explore,openTikTokUrl,registerNativeSong,tracks,candidateUrl,reviewScore,addCandidate};})();');
+  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);\s*$/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,buildTikTokSearchUrl,explore,openTikTokUrl,registerNativeSong,tracks,candidateUrl,reviewScore,addCandidate,AUDIO_PROFILES,BLIND_REFERENCES,extractAudioFeaturesFromChannels,featuresFromFrames,scoreAudioProfile,classifyBlindCases,blindMetrics};})();');
   const api=new Function('document','window','localStorage','Option','URL','fetch','AbortController','setTimeout','clearTimeout',instrumented)(doc,mockWindow,local,Opt,mockURL,mockFetch,class{abort(){}},()=>0,()=>{});
   check(nodes.get('suggestions').textContent.includes('Dados insuficientes'),'estado inicial');
   check(api.officialVideo('https://www.tiktok.com/@x/video/1234567890?foo=1').id==='1234567890','URL oficial');
@@ -83,6 +83,35 @@ async function runTests(source,html,URLImpl){
   check(api.addCandidate('https://www.tiktok.com/@x/video/1234567890'),'guardar candidato real');
   check(!api.addCandidate('https://www.tiktok.com/@x/video/1234567890?x=1'),'deduplicar candidato');
   check(JSON.parse(storage.get('xand-discovery-queue-v1')).length===1,'persistir fila independente');
+
+  // Perfis XAND: valores são heurísticos iniciais, não um modelo treinado.
+  check(Object.keys(api.AUDIO_PROFILES).length===4,'quatro perfis sonoros padrão');
+  check(api.AUDIO_PROFILES['night-drive'].bpm[0]===118&&api.AUDIO_PROFILES['night-drive'].bpm[1]===126,'faixa BPM principal 118–126');
+  check(api.BLIND_REFERENCES.filter(x=>x.label==='approved').length===3&&api.BLIND_REFERENCES.filter(x=>x.label==='rejected').length===10,'conjunto cego com 3 aprovadas e 10 rejeitadas');
+  const positiveFeatures={bpm:122,bassPct:28,subBassPct:12,centroidHz:1400,onsetsPerMin:100,progressionDb:2};
+  const negativeFeatures={bpm:140,bassPct:5,subBassPct:1,centroidHz:4800,onsetsPerMin:240,progressionDb:12};
+  const positiveScore=api.scoreAudioProfile(positiveFeatures,'night-drive');
+  const negativeScore=api.scoreAudioProfile(negativeFeatures,'night-drive');
+  check(positiveScore.score===100&&positiveScore.coverage===100&&positiveScore.decision==='compatible','vetor positivo sintético combina com perfil');
+  check(negativeScore.score<positiveScore.score&&negativeScore.decision==='outside','vetor negativo sintético fica fora do perfil');
+  check(api.scoreAudioProfile({bpm:null,bassPct:null},'night-drive').decision==='inconclusive','dados insuficientes não geram aprovação');
+  const blindCases=[...Array.from({length:3},(_,i)=>({id:'P'+i,features:positiveFeatures})),...Array.from({length:10},(_,i)=>({id:'N'+i,features:negativeFeatures}))];
+  const predictions=api.classifyBlindCases(blindCases,'night-drive',12345);
+  const answerKey={};blindCases.forEach((item,i)=>{answerKey[item.id]={label:i<3?'approved':'rejected',name:item.id};});
+  const metrics=api.blindMetrics(predictions,answerKey);
+  check(metrics.tp===3&&metrics.tn===10&&metrics.fp===0&&metrics.fn===0&&metrics.accuracy===100,'matriz cega sintética separa 3 positivas e 10 negativas');
+  const labelledCases=blindCases.map((item,i)=>({...item,label:i<3?'rejected':'approved'}));
+  check(JSON.stringify(api.classifyBlindCases(labelledCases,'night-drive',12345))===JSON.stringify(predictions),'rótulos não entram no classificador');
+  const inconclusive=api.classifyBlindCases([{id:'empty',features:{bpm:null,bassPct:null}}],'night-drive',1);
+  check(inconclusive[0].predicted==='inconclusive'&&api.blindMetrics(inconclusive,{empty:{label:'approved'}}).inconclusive===1,'caso sem cobertura permanece inconclusivo');
+  const sampleRate=11025,seconds=4,samples=new Float32Array(sampleRate*seconds);
+  for(let i=0;i<samples.length;i++){const t=i/sampleRate;samples[i]=.35*Math.sin(2*Math.PI*60*t)+.12*Math.sin(2*Math.PI*440*t);}
+  const extracted=api.extractAudioFeaturesFromChannels([samples],sampleRate,seconds);
+  check(extracted&&extracted.durationSec===4&&extracted.rmsDb!==null&&extracted.bassPct>0,'extração acústica local de sinal sintético');
+  const silence=api.extractAudioFeaturesFromChannels([new Float32Array(sampleRate*seconds)],sampleRate,seconds);
+  check(silence&&silence.rmsDb===null&&silence.bpm===null,'silêncio não inventa BPM nem energia');
+  const pulseFrames=Array.from({length:140},(_,i)=>{const pulse=i%5===0?10:1;return {time:i*.1,sub:pulse,bass:pulse*.7,lowMid:.5,mid:.2,high:.1,rms:pulse/10};});
+  check(api.featuresFromFrames(pulseFrames,14,null).bpm===120,'estimativa de BPM em envelope sintético de 120 BPM');
   return count;
 }
 const root=path.join(__dirname,'..');
