@@ -694,40 +694,351 @@
   // Algoritmo: lo += a40*(v-lo); hi += a180*(v-hi);
   // acumula v*v e (hi-lo)^2; devolve ambas as médias (double).
   // Binário gerado com clang --target=wasm32 -O2 -nostdlib, memória exportada.
-  const AUDIO_WASM='AGFzbQEAAAABCQFgBX9/fX1/AAMCAQAEBQFwAQEBBQUBAQKACAYIAX8BQYCIAQsHFAIGbWVtb3J5AgAHbWVhc3VyZQAACuQBAeEBAwN8AX8FfAJAAkACQCABQQFIDQAgA7shBSACuyEGRAAAAAAAAAAAIQcgASEIRAAAAAAAAAAAIQlEAAAAAAAAAAAhCkQAAAAAAAAAACELA0AgBSAAKgIAuyIMIAmhoiAJoCIJIAYgDCAHoaIgB6AiB6EiDSANoiAKoCEKIABBBGohACAMIAyiIAugIQsgCEF/aiIIDQAMAgsLRAAAAAAAAAAAIQpEAAAAAAAAAAAhC0QAAAAAAAAAACEMIAFFDQELIAogAbciB6MhDCALIAejIQoLIAQgDDkDCCAEIAo5AwAL';
+  function rangeFit(value,range,slack) {
+    if(!Number.isFinite(Number(value))||!Array.isArray(range)||range.length!==2)return null;
+    const n=Number(value),min=range[0],max=range[1];
+    if(n>=min&&n<=max)return 100;
+    const distance=n<min?min-n:n-max;
+    return Math.max(0,Math.round(100-(distance/Math.max(1,slack))*100));
+  }
+  function scoreAudioProfile(features,profileId) {
+    const profile=AUDIO_PROFILES[profileId]||AUDIO_PROFILES['night-drive'];
+    if(!features||typeof features!=='object')return {score:null,coverage:0,decision:'inconclusive',profileId:profileId||'night-drive',profileName:profile.name,components:{}};
+    const checks=[
+      {key:'bpm',range:profile.bpm,weight:25,slack:12},
+      {key:'bassPct',range:profile.bassPct,weight:20,slack:18},
+      {key:'subBassPct',range:profile.subBassPct,weight:10,slack:12},
+      {key:'centroidHz',range:profile.centroidHz,weight:15,slack:1600},
+      {key:'onsetsPerMin',range:profile.onsetsPerMin,weight:15,slack:100},
+      {key:'progressionDb',range:profile.progressionDb,weight:15,slack:8}
+    ];
+    let weight=0,total=0;const components={};
+    for(const item of checks){
+      const fit=rangeFit(features[item.key],item.range,item.slack);
+      components[item.key]=fit;
+      if(fit===null)continue;
+      weight+=item.weight;total+=fit*item.weight;
+    }
+    const score=weight?Math.round(total/weight):null;
+    const coverage=weight;
+    const decision=coverage<65?'inconclusive':score>=profile.threshold?'compatible':'outside';
+    return {score,coverage,decision,profileId:profileId||'night-drive',profileName:profile.name,threshold:profile.threshold,components};
+  }
+  function estimateTempoFromFrames(frames) {
+    const peaks=[],energies=frames.map(frame=>Number(frame.sub||0)+Number(frame.bass||0));
+    const maximum=Math.max(0,...energies);
+    if(maximum<=0)return null;
+    for(let i=2;i<energies.length-2;i++){
+      const window=energies.slice(Math.max(0,i-9),i);
+      if(!window.length)continue;
+      const baseline=window.reduce((a,b)=>a+b,0)/window.length;
+      const current=energies[i],previous=energies[i-1],next=energies[i+1],time=frames[i].time;
+      if(current>Math.max(baseline*1.45,maximum*.06)&&current>=previous&&current>next&&(!peaks.length||time-peaks[peaks.length-1]>=.28))peaks.push(time);
+    }
+    const intervals=[];
+    for(let i=1;i<peaks.length;i++){const gap=peaks[i]-peaks[i-1];if(gap>=.28&&gap<=1.25)intervals.push(gap);}
+    if(intervals.length<4)return null;
+    const bpms=intervals.map(gap=>{let bpm=60/gap;while(bpm<80)bpm*=2;while(bpm>160)bpm/=2;return bpm;}).sort((a,b)=>a-b);
+    const median=bpms[Math.floor(bpms.length/2)],agreed=bpms.filter(value=>Math.abs(value-median)<=median*.12);
+    if(agreed.length<Math.max(4,Math.ceil(bpms.length*.55)))return null;
+    return Math.round(agreed.reduce((sum,value)=>sum+value,0)/agreed.length);
+  }
+  function featuresFromFrames(frames,durationSec,bpmOverride) {
+    if(!Array.isArray(frames)||frames.length<8)return null;
+    const keys=['sub','bass','lowMid','mid','high'],totals={sub:0,bass:0,lowMid:0,mid:0,high:0};
+    for(const frame of frames)for(const key of keys)totals[key]+=Math.max(0,Number(frame[key])||0);
+    const total=keys.reduce((sum,key)=>sum+totals[key],0);
+    if(!Number.isFinite(total)||total<=0)return null;
+    const pct={};for(const key of keys)pct[key]=100*totals[key]/total;
+    const centers={sub:65,bass:135,lowMid:340,mid:1250,high:4000};
+    const centroid=keys.reduce((sum,key)=>sum+totals[key]*centers[key],0)/total;
+    const rmsFrames=frames.map(frame=>Math.max(0,Number(frame.rms)||0));
+    const rmsPower=rmsFrames.reduce((sum,value)=>sum+value*value,0)/rmsFrames.length;
+    const rmsDb=rmsPower>0?20*Math.log10(Math.sqrt(rmsPower)):null;
+    const third=Math.max(1,Math.floor(frames.length/3));
+    const first=rmsFrames.slice(0,third).reduce((a,b)=>a+b*b,0)/third;
+    const last=rmsFrames.slice(-third).reduce((a,b)=>a+b*b,0)/third;
+    const progressionDb=first>0&&last>0?10*Math.log10(last/first):null;
+    const sorted=rmsFrames.filter(value=>value>0).sort((a,b)=>a-b);
+    const quantile=q=>sorted.length?sorted[Math.min(sorted.length-1,Math.floor((sorted.length-1)*q))]:null;
+    const p10=quantile(.1),p90=quantile(.9);
+    const dynamicRangeDb=p10>0&&p90>0?20*Math.log10(p90/p10):null;
+    const duration=Number(durationSec)||frames[frames.length-1].time||0;
+    let onsetCount=0,lastOnset=-1;
+    const envelope=frames.map(frame=>Number(frame.sub||0)+Number(frame.bass||0));
+    const maxEnvelope=Math.max(0,...envelope);
+    for(let i=2;i<envelope.length-2;i++){
+      const previous=envelope.slice(Math.max(0,i-8),i);
+      const baseline=previous.length?previous.reduce((a,b)=>a+b,0)/previous.length:0;
+      const current=envelope[i];
+      if(current>Math.max(baseline*1.45,maxEnvelope*.06)&&current>=envelope[i-1]&&current>envelope[i+1]&&frames[i].time-lastOnset>=.28){
+        onsetCount++;lastOnset=frames[i].time;
+      }
+    }
+    const bpm=Number.isFinite(Number(bpmOverride))?Number(bpmOverride):estimateTempoFromFrames(frames);
+    const round=(value,digits=1)=>Number.isFinite(value)?Number(value.toFixed(digits)):null;
+    return {
+      durationSec:round(duration),bpm:Number.isFinite(bpm)?Math.round(bpm):null,
+      bassPct:round(pct.sub+pct.bass),subBassPct:round(pct.sub),lowMidPct:round(pct.lowMid),
+      centroidHz:round(centroid,0),onsetsPerMin:duration>0?round(onsetCount/duration*60):null,
+      progressionDb:round(progressionDb),dynamicRangeDb:round(dynamicRangeDb),rmsDb:round(rmsDb)
+    };
+  }
+  function spectrumFrame(byte,hz,rms,time) {
+    const bands={sub:0,bass:0,lowMid:0,mid:0,high:0};
+    for(let i=1;i<byte.length;i++){
+      const frequency=i*hz;if(frequency<40||frequency>8000)continue;
+      const amplitude=byte[i]/255,power=amplitude*amplitude;
+      if(frequency<90)bands.sub+=power;
+      else if(frequency<180)bands.bass+=power;
+      else if(frequency<500)bands.lowMid+=power;
+      else if(frequency<2000)bands.mid+=power;
+      else bands.high+=power;
+    }
+    return {time,sub:bands.sub,bass:bands.bass,lowMid:bands.lowMid,mid:bands.mid,high:bands.high,rms};
+  }
+  function extractAudioFeaturesFromChannels(channels,sampleRate,durationSec) {
+    if(!Array.isArray(channels)||!channels.length||!Number.isFinite(sampleRate)||sampleRate<4000)return null;
+    const length=Math.min(...channels.map(channel=>channel.length));
+    if(!length)return null;
+    const stride=Math.max(1,Math.floor(sampleRate/11025)),rate=sampleRate/stride;
+    const cutoffs=[40,90,180,500,2000,Math.min(8000,rate*.45)];
+    const alpha=cutoffs.map(frequency=>1-Math.exp(-2*Math.PI*frequency/rate));
+    const low=new Float64Array(cutoffs.length),frameSize=Math.max(1,Math.round(rate*.085)),frames=[];
+    let processed=0,frameCount=0,rmsSum=0,sub=0,bass=0,lowMid=0,mid=0,high=0;
+    function flush(){
+      if(!frameCount)return;
+      frames.push({time:processed/rate,sub:sub/frameCount,bass:bass/frameCount,lowMid:lowMid/frameCount,mid:mid/frameCount,high:high/frameCount,rms:Math.sqrt(rmsSum/frameCount)});
+      frameCount=0;rmsSum=0;sub=0;bass=0;lowMid=0;mid=0;high=0;
+    }
+    for(let index=0;index<length;index+=stride){
+      let sample=0;for(const channel of channels)sample+=channel[index]||0;sample/=channels.length;
+      for(let i=0;i<low.length;i++)low[i]+=alpha[i]*(sample-low[i]);
+      const bands=[low[1]-low[0],low[2]-low[1],low[3]-low[2],low[4]-low[3],low[5]-low[4]];
+      sub+=bands[0]*bands[0];bass+=bands[1]*bands[1];lowMid+=bands[2]*bands[2];mid+=bands[3]*bands[3];high+=bands[4]*bands[4];
+      rmsSum+=sample*sample;frameCount++;processed++;
+      if(frameCount>=frameSize)flush();
+    }
+    flush();
+    return featuresFromFrames(frames,durationSec,null);
+  }
+  function extractAudioFeatures(audioBuffer) {
+    if(!audioBuffer||typeof audioBuffer.getChannelData!=='function')return null;
+    const channels=[];for(let channel=0;channel<audioBuffer.numberOfChannels;channel++)channels.push(audioBuffer.getChannelData(channel));
+    return extractAudioFeaturesFromChannels(channels,audioBuffer.sampleRate,audioBuffer.duration);
+  }
+  function vocalFitNote(profileId,vocalTag) {
+    const profile=AUDIO_PROFILES[profileId]||AUDIO_PROFILES['night-drive'];
+    if(!vocalTag||vocalTag==='unknown')return 'Vocal não avaliado manualmente; não entra na pontuação acústica.';
+    if(profile.vocal==='optional')return 'Perfil aceita vocal ou instrumental; conferência manual registrada.';
+    if(profile.vocal==='none')return vocalTag==='none'?'Vocal manualmente marcado como instrumental, alinhado ao perfil.':'Há vocal informado; diverge da proposta instrumental.';
+    const match=vocalTag==='airy'||vocalTag==='emotional';
+    return match?'Vocal manualmente marcado como etéreo/emocional, alinhado à proposta.':'Vocal informado não corresponde à preferência etérea/emocional.';
+  }
+  function renderProfileDescription() {
+    const id=$('audio-profile').value||'night-drive',profile=AUDIO_PROFILES[id]||AUDIO_PROFILES['night-drive'];
+    $('audio-profile-description').textContent=profile.description+' BPM alvo: '+profile.bpm[0]+'–'+profile.bpm[1]+'. Faixas acústicas são heurísticas iniciais, ainda não calibradas com os 13 áudios de referência.';
+    if(lastLocalAnalysis)renderAudioProfile(lastLocalAnalysis,'arquivo local');
+    else if(captured.features)renderAudioProfile(captured.features,'captura da aba');
+  }
+  function renderAudioProfile(features,source) {
+    if(!features)return;
+    const id=$('audio-profile').value||'night-drive',profile=AUDIO_PROFILES[id]||AUDIO_PROFILES['night-drive'];
+    const result=scoreAudioProfile(features,id);
+    const decision=result.decision==='compatible'?'Compatibilidade acústica alta — ouvir e revisar':result.decision==='outside'?'Fora do perfil acústico — não priorizar':'Dados insuficientes para uma conclusão';
+    const vocal=vocalFitNote(id,$('audio-vocal').value);
+    setMessage('audio-profile-result',source+': '+decision+'. Nota técnica '+(result.score===null?'—':result.score+'/100')+' · cobertura '+result.coverage+'%. '+vocal);
+    const items=[
+      ['BPM estimado',features.bpm===null?'—':features.bpm],
+      ['Graves (40–180 Hz)',features.bassPct===null?'—':features.bassPct+'%'],
+      ['Subgrave (40–90 Hz)',features.subBassPct===null?'—':features.subBassPct+'%'],
+      ['Brilho espectral',features.centroidHz===null?'—':features.centroidHz+' Hz'],
+      ['Ataques estimados/min',features.onsetsPerMin===null?'—':features.onsetsPerMin],
+      ['Progressão (último/primeiro terço)',features.progressionDb===null?'—':features.progressionDb+' dB']
+    ];
+    $('audio-feature-summary').replaceChildren();
+    for(const [label,value] of items){
+      const card=document.createElement('div');card.className='audio-feature';
+      const small=document.createElement('small');small.textContent=label;
+      const strong=document.createElement('strong');strong.textContent=String(value);
+      card.append(small,strong);$('audio-feature-summary').append(card);
+    }
+  }
+  function saveLocalAnalysis() {
+    const record=selected();
+    if(!record||!lastLocalAnalysis){setMessage('local-audio-result','Selecione uma música da biblioteca antes de vincular a análise.',true);return;}
+    const result=scoreAudioProfile(lastLocalAnalysis,$('audio-profile').value);
+    const previous=record.analysis;
+    record.analysis={...(record.analysis||{}),bpm:lastLocalAnalysis.bpm,bassPct:lastLocalAnalysis.bassPct,db:lastLocalAnalysis.rmsDb===null?null:Math.round(lastLocalAnalysis.rmsDb),seconds:lastLocalAnalysis.durationSec,features:lastLocalAnalysis,profileId:$('audio-profile').value,profileScore:result.score,profileCoverage:result.coverage,vocalTag:$('audio-vocal').value,capturedAt:new Date().toISOString(),method:'arquivo local / Web Audio'};
+    if(persist()){render();setMessage('local-audio-result','Características e compatibilidade vinculadas a '+record.title+'. O arquivo de áudio não foi armazenado.');}
+    else{record.analysis=previous;setMessage('local-audio-result','Falha ao salvar a análise; os dados anteriores foram preservados.',true);}
+  }
   async function analyzeLocalAudio(){
-    const input=$('local-audio'), file=input.files[0], button=$('local-analyze');
+    const input=$('local-audio'),file=input.files[0],button=$('local-analyze');
     if(!file){setMessage('local-audio-result','Selecione um arquivo autorizado.',true);return;}
     if(file.size>40*1024*1024){setMessage('local-audio-result','Arquivo maior que 40 MB.',true);return;}
     let decoder;
-    button.disabled=true;input.disabled=true;setMessage('local-audio-result','Decodificando e calculando energia localmente…');
+    button.disabled=true;input.disabled=true;setMessage('local-audio-result','Decodificando e medindo características neste dispositivo…');
     try{
-      if(typeof WebAssembly==='undefined')throw Error('WebAssembly indisponível neste navegador.');
       const Ctor=window.AudioContext||window.webkitAudioContext;if(!Ctor)throw Error('Web Audio indisponível.');
       decoder=new Ctor();
       const decoded=await decoder.decodeAudioData(await file.arrayBuffer());
       if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>180.05)throw Error('Use áudio de até 180 segundos.');
-      const bytes=Uint8Array.from(atob(AUDIO_WASM),c=>c.charCodeAt(0));
-      const {instance}=await WebAssembly.instantiate(bytes);
-      const {memory,measure}=instance.exports;
-      // Memória fixa: entrada 8000 float32 em 32768, saída 2 float64 em 102400.
-      const block=new Float32Array(memory.buffer,32768,8000), result=new Float64Array(memory.buffer,102400,2);
-      const a=f=>1-Math.exp(-2*Math.PI*f/decoded.sampleRate);
-      let total=0,bass=0,count=0;
-      for(let c=0;c<decoded.numberOfChannels;c++){
-        const channel=decoded.getChannelData(c);
-        for(let start=0;start<channel.length;start+=block.length){
-          const samples=channel.subarray(start,start+block.length);block.set(samples);
-          measure(32768,samples.length,a(40),a(180),102400);
-          total+=result[0]*samples.length;bass+=result[1]*samples.length;count+=samples.length;
-        }
-      }
-      const db=total>0?10*Math.log10(total/count):-Infinity;
-      const level=!Number.isFinite(db)?'silêncio':db>=-12?'alto':db>=-24?'médio':'baixo';
-      const relative=total>0?100*bass/total:0;
-      setMessage('local-audio-result','Duração: '+decoded.duration.toFixed(1)+' s · Nível: '+level+(Number.isFinite(db)?' ('+db.toFixed(1)+' dBFS)':'')+' · Índice aproximado de graves: '+relative.toFixed(1)+'% · Gênero: indeterminado · Vocal: indeterminado. '+(decoded.duration<60?'Abaixo da duração alvo de 60 s. ':'')+'A disponibilidade no TikTok não foi verificada.');
+      const features=extractAudioFeatures(decoded);
+      if(!features)throw Error('Não foi possível extrair características acústicas do áudio.');
+      lastLocalAnalysis={...features,analyzedAt:new Date().toISOString(),source:'arquivo local'};
+      renderAudioProfile(lastLocalAnalysis,'arquivo local');
+      const level=features.rmsDb===null?'silêncio':features.rmsDb>=-12?'alto':features.rmsDb>=-24?'médio':'baixo';
+      setMessage('local-audio-result','Duração: '+features.durationSec+' s · RMS: '+(features.rmsDb===null?'silêncio':features.rmsDb+' dBFS')+' · Nível: '+level+' · BPM: '+(features.bpm===null?'indeterminado':'≈ '+features.bpm)+' · Graves: '+(features.bassPct===null?'indeterminado':features.bassPct+'%')+'. Gênero: indeterminado · Vocal: indeterminado. '+(decoded.duration<60?'Abaixo da duração alvo de 60 s. ':'')+'Disponibilidade no TikTok não verificada.');
+      $('save-local-analysis').disabled=!selected();
     }catch(err){setMessage('local-audio-result','Não foi possível analisar: '+String(err.message||err),true);}
     finally{if(decoder)await decoder.close().catch(()=>{});button.disabled=false;input.disabled=false;input.value='';}
+  }
+  function seededShuffle(items,seed) {
+    const result=items.slice();let state=(Number(seed)>>>0)||0x6d2b79f5;
+    for(let i=result.length-1;i>0;i--){state=(Math.imul(state,1664525)+1013904223)>>>0;const j=state%(i+1);[result[i],result[j]]=[result[j],result[i]];}
+    return result;
+  }
+  function classifyBlindCases(cases,profileId,seed) {
+    const profile=AUDIO_PROFILES[profileId]||AUDIO_PROFILES['night-drive'];
+    const predictions=(Array.isArray(cases)?cases:[]).map(sample=>{
+      const result=scoreAudioProfile(sample.features,profileId);
+      const predicted=result.coverage<65?'inconclusive':result.score>=profile.threshold?'compatible':'not-compatible';
+      return {id:String(sample.id),score:result.score,coverage:result.coverage,predicted,profileId};
+    });
+    return seededShuffle(predictions,seed||1);
+  }
+  function blindMetrics(predictions,answerKey) {
+    let tp=0,tn=0,fp=0,fn=0,inconclusive=0;
+    for(const row of predictions||[]){
+      const actual=answerKey&&answerKey[row.id]?answerKey[row.id].label:null;
+      if(actual!=='approved'&&actual!=='rejected')continue;
+      if(row.predicted==='inconclusive'){inconclusive++;continue;}
+      if(row.predicted==='compatible'&&actual==='approved')tp++;
+      else if(row.predicted==='compatible'&&actual==='rejected')fp++;
+      else if(row.predicted==='not-compatible'&&actual==='rejected')tn++;
+      else if(row.predicted==='not-compatible'&&actual==='approved')fn++;
+    }
+    const decisive=tp+tn+fp+fn,total=decisive+inconclusive;
+    const ratio=(a,b)=>b?Math.round(a/b*1000)/10:null;
+    return {tp,tn,fp,fn,inconclusive,total,coverage:ratio(decisive,total),accuracy:ratio(tp+tn,decisive),precision:ratio(tp,tp+fp),recall:ratio(tp,tp+fn),specificity:ratio(tn,tn+fp)};
+  }
+  function renderBlindAssignments() {
+    const list=$('blind-file-map');list.replaceChildren();
+    const used=new Set(blindAssignments.map(item=>item.referenceId).filter(Boolean));
+    blindAssignments.forEach((item,index)=>{
+      const row=document.createElement('div');row.className='blind-map-row';
+      const fileName=document.createElement('span');fileName.textContent='Arquivo '+(index+1)+': '+item.file.name;
+      const select=document.createElement('select');select.setAttribute('aria-label','Referência para arquivo '+(index+1));
+      const empty=document.createElement('option');empty.value='';empty.textContent='Associe à referência correta';select.append(empty);
+      BLIND_REFERENCES.forEach(reference=>{
+        const option=document.createElement('option');option.value=reference.id;option.textContent=reference.name;
+        option.selected=item.referenceId===reference.id;
+        option.disabled=used.has(reference.id)&&item.referenceId!==reference.id;
+        select.append(option);
+      });
+      select.value=item.referenceId||'';
+      select.addEventListener('change',()=>{item.referenceId=select.value;renderBlindAssignments();updateBlindRunButton();});
+      row.append(fileName,select);list.append(row);
+    });
+    updateBlindRunButton();
+  }
+  function updateBlindRunButton() {
+    const ids=blindAssignments.map(item=>item.referenceId);
+    const complete=blindAssignments.length===BLIND_REFERENCES.length&&ids.every(Boolean)&&new Set(ids).size===BLIND_REFERENCES.length;
+    $('blind-run').disabled=!complete||blindRunning;
+  }
+  function blindFilesChanged() {
+    const files=Array.from($('blind-files').files||[]);
+    blindPredictions=null;blindAnswerKey=null;$('blind-reveal').disabled=true;$('blind-predictions').replaceChildren();
+    if(files.length!==BLIND_REFERENCES.length){
+      blindAssignments=[];renderBlindAssignments();
+      setMessage('blind-result','Selecione exatamente 13 arquivos: um para cada referência. Arquivos anteriores não foram enviados.',true);return;
+    }
+    blindAssignments=files.map(file=>({file,referenceId:''}));
+    renderBlindAssignments();
+    setMessage('blind-result','Associe cada arquivo à referência correta. A ordem final será embaralhada e os rótulos ficarão ocultos durante a classificação.');
+  }
+  async function runBlindTest() {
+    if(blindRunning)return;
+    updateBlindRunButton();
+    if($('blind-run').disabled){setMessage('blind-result','Associe os 13 arquivos a 13 referências distintas antes de iniciar.',true);return;}
+    const totalBytes=blindAssignments.reduce((sum,item)=>sum+item.file.size,0);
+    if(blindAssignments.some(item=>item.file.size>40*1024*1024)||totalBytes>180*1024*1024){
+      setMessage('blind-result','Limite: 40 MB por arquivo e 180 MB no conjunto.',true);return;
+    }
+    blindRunning=true;$('blind-run').disabled=true;$('blind-files').disabled=true;$('blind-reveal').disabled=true;
+    let decoder;
+    try{
+      const Ctor=window.AudioContext||window.webkitAudioContext;if(!Ctor)throw Error('Web Audio indisponível neste navegador.');
+      decoder=new Ctor();await decoder.resume();
+      const analysed=[];
+      for(let index=0;index<blindAssignments.length;index++){
+        const item=blindAssignments[index];
+        setMessage('blind-result','Analisando amostra '+(index+1)+' de 13 localmente…');
+        const decoded=await decoder.decodeAudioData(await item.file.arrayBuffer());
+        if(!Number.isFinite(decoded.duration)||decoded.duration<60||decoded.duration>180.05)throw Error('Cada trecho deve ter entre 60 e 180 segundos. Verifique o arquivo '+(index+1)+'.');
+        const features=extractAudioFeatures(decoded);
+        if(!features||features.rmsDb===null)throw Error('O arquivo '+(index+1)+' não contém áudio mensurável.');
+        const reference=BLIND_REFERENCES.find(ref=>ref.id===item.referenceId);
+        if(!reference)throw Error('Referência inválida na amostra '+(index+1)+'.');
+        analysed.push({referenceId:reference.id,referenceName:reference.name,label:reference.label,features});
+      }
+      const seed=Math.floor(Math.random()*0xffffffff)>>>0;
+      const shuffled=seededShuffle(analysed,seed);
+      const cases=[],answerKey=Object.create(null);
+      shuffled.forEach((item,index)=>{
+        const id='S'+String(index+1).padStart(2,'0');
+        cases.push({id,features:item.features});
+        answerKey[id]={name:item.referenceName,label:item.label};
+      });
+      const profileId=$('audio-profile').value||'night-drive';
+      blindPredictions=classifyBlindCases(cases,profileId,seed+1);
+      blindAnswerKey=answerKey;
+      blindAssignments=[];$('blind-files').value='';$('blind-files').disabled=false;renderBlindAssignments();
+      $('blind-reveal').disabled=false;
+      renderBlindPredictions(false);
+      setMessage('blind-result','13 amostras analisadas. Previsões concluídas sem acesso aos rótulos. Revele o gabarito somente depois de revisar as previsões.');
+    }catch(err){setMessage('blind-result','Teste não concluído: '+String(err.message||err),true);}
+    finally{if(decoder)await decoder.close().catch(()=>{});blindRunning=false;$('blind-files').disabled=false;updateBlindRunButton();}
+  }
+  function renderBlindPredictions(revealed) {
+    const list=$('blind-predictions');list.replaceChildren();
+    if(!blindPredictions)return;
+    blindPredictions.forEach(row=>{
+      const item=document.createElement('div');item.className='blind-result-row';
+      const id=document.createElement('strong');id.textContent=row.id;
+      const detail=document.createElement('span');
+      detail.textContent='Compatibilidade: '+(row.score===null?'—':row.score+'/100')+' · cobertura '+row.coverage+'%';
+      const decision=document.createElement('strong');decision.textContent=row.predicted==='compatible'?'COMPATÍVEL':row.predicted==='not-compatible'?'FORA DO PERFIL':'INCONCLUSIVO';
+      item.append(id,detail,decision);
+      if(revealed&&blindAnswerKey){
+        const answer=blindAnswerKey[row.id];
+        const actual=document.createElement('small');actual.textContent='Referência: '+answer.name+' · gabarito: '+(answer.label==='approved'?'APROVADA':'REPROVADA');
+        const outcome=document.createElement('strong');
+        outcome.textContent=row.predicted==='inconclusive'?'SEM DECISÃO':(row.predicted==='compatible')===(answer.label==='approved')?'ACERTO':'ERRO';
+        item.append(actual,outcome);
+      }
+      list.append(item);
+    });
+  }
+  function revealBlindTest() {
+    if(!blindPredictions||!blindAnswerKey)return;
+    const metrics=blindMetrics(blindPredictions,blindAnswerKey);
+    const pct=value=>value===null?'—':value.toFixed(1)+'%';
+    setMessage('blind-result','Gabarito revelado. Acurácia nas decisões conclusivas: '+pct(metrics.accuracy)+' · Cobertura das decisões: '+pct(metrics.coverage)+'. '+metrics.tp+' aprovadas detectadas, '+metrics.fn+' aprovadas perdidas, '+metrics.fp+' reprovadas aceitas e '+metrics.tn+' reprovadas corretamente afastadas. '+metrics.inconclusive+' inconclusivas.');
+    const grid=document.createElement('div');grid.className='blind-metrics';
+    const cards=[['ACURÁCIA',pct(metrics.accuracy)],['PRECISÃO',pct(metrics.precision)],['RECALL',pct(metrics.recall)],['COBERTURA',pct(metrics.coverage)]];
+    cards.forEach(([label,value])=>{const card=document.createElement('div');card.className='blind-metric';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('strong');strong.textContent=value;card.append(small,strong);grid.append(card);});
+    $('blind-predictions').replaceChildren(grid);
+    renderBlindPredictions(true);
+    $('blind-reveal').disabled=true;
+  }
+  function resetBlindTest() {
+    blindAssignments=[];blindPredictions=null;blindAnswerKey=null;
+    $('blind-files').value='';$('blind-files').disabled=false;$('blind-reveal').disabled=true;
+    $('blind-predictions').replaceChildren();renderBlindAssignments();
+    setMessage('blind-result','Teste limpo. Nenhum arquivo foi armazenado.');
   }
   const CANDIDATE_KEY='xand-discovery-queue-v1';
   function candidateUrl(raw) {
