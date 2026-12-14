@@ -67,6 +67,8 @@ async function main(){
     assert.equal(stored.find(t=>t.title==='Histórico sintético').posts.length,6);
     await page.reload();
     assert.equal(await page.locator('#stat-total').textContent(),'2');
+    assert.equal(await page.locator('#audio-profile option').count(),4,'quatro perfis sonoros');
+    assert.equal(await page.locator('#blind-files').getAttribute('multiple'),'', 'teste cego aceita conjunto de arquivos');
     await page.locator('#suggestions').filter({hasText:'Inédita sintética'}).waitFor();
     for(const frequency of [0,80,1000]){
       await page.locator('#local-audio').setInputFiles({name:'teste.wav',mimeType:'audio/wav',buffer:wav(frequency)});
@@ -74,14 +76,14 @@ async function main(){
       await page.locator('#local-audio-result').filter({hasText:'Gênero: indeterminado'}).waitFor();
       const result=await page.locator('#local-audio-result').textContent();
       assert.match(result,frequency===0?/silêncio/:/dBFS/);
-      console.log('WASM '+frequency+' Hz: '+result);
+      console.log('Áudio local '+frequency+' Hz: '+result);
     }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'layout móvel sem overflow');
     assert.deepEqual(errors,[]);
     await page.goto(base+'/index.html');
     await page.locator('a[href="./radar-lab.html"]').first().waitFor();
     assert.deepEqual(errors,[]);
-    console.log('Chromium: descoberta simulada, cadastro, seis posts, sugestão, gráficos, exportação, recarga, áudio WASM e layout móvel aprovados.');
+    console.log('Chromium: descoberta simulada, cadastro, seis posts, sugestão, gráficos, exportação, recarga, perfis sonoros, análise acústica local e layout móvel aprovados.');
   }finally{
     if(browser)await browser.close();
     await new Promise(resolve=>server.close(resolve));

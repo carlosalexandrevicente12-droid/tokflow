@@ -695,7 +695,7 @@
   // acumula v*v e (hi-lo)^2; devolve ambas as médias (double).
   // Binário gerado com clang --target=wasm32 -O2 -nostdlib, memória exportada.
   function rangeFit(value,range,slack) {
-    if(!Number.isFinite(Number(value))||!Array.isArray(range)||range.length!==2)return null;
+    if(value===null||value===undefined||value===''||!Number.isFinite(Number(value))||!Array.isArray(range)||range.length!==2)return null;
     const n=Number(value),min=range[0],max=range[1];
     if(n>=min&&n<=max)return 100;
     const distance=n<min?min-n:n-max;
@@ -748,7 +748,9 @@
     const keys=['sub','bass','lowMid','mid','high'],totals={sub:0,bass:0,lowMid:0,mid:0,high:0};
     for(const frame of frames)for(const key of keys)totals[key]+=Math.max(0,Number(frame[key])||0);
     const total=keys.reduce((sum,key)=>sum+totals[key],0);
-    if(!Number.isFinite(total)||total<=0)return null;
+    const duration=Number(durationSec)||frames[frames.length-1].time||0;
+    const round=(value,digits=1)=>Number.isFinite(value)?Number(value.toFixed(digits)):null;
+    if(!Number.isFinite(total)||total<=0)return {durationSec:round(duration),bpm:null,bassPct:null,subBassPct:null,lowMidPct:null,centroidHz:null,onsetsPerMin:null,progressionDb:null,dynamicRangeDb:null,rmsDb:null};
     const pct={};for(const key of keys)pct[key]=100*totals[key]/total;
     const centers={sub:65,bass:135,lowMid:340,mid:1250,high:4000};
     const centroid=keys.reduce((sum,key)=>sum+totals[key]*centers[key],0)/total;
@@ -763,7 +765,6 @@
     const quantile=q=>sorted.length?sorted[Math.min(sorted.length-1,Math.floor((sorted.length-1)*q))]:null;
     const p10=quantile(.1),p90=quantile(.9);
     const dynamicRangeDb=p10>0&&p90>0?20*Math.log10(p90/p10):null;
-    const duration=Number(durationSec)||frames[frames.length-1].time||0;
     let onsetCount=0,lastOnset=-1;
     const envelope=frames.map(frame=>Number(frame.sub||0)+Number(frame.bass||0));
     const maxEnvelope=Math.max(0,...envelope);
@@ -775,8 +776,7 @@
         onsetCount++;lastOnset=frames[i].time;
       }
     }
-    const bpm=Number.isFinite(Number(bpmOverride))?Number(bpmOverride):estimateTempoFromFrames(frames);
-    const round=(value,digits=1)=>Number.isFinite(value)?Number(value.toFixed(digits)):null;
+    const bpm=bpmOverride!==null&&bpmOverride!==undefined&&Number.isFinite(Number(bpmOverride))?Number(bpmOverride):estimateTempoFromFrames(frames);
     return {
       durationSec:round(duration),bpm:Number.isFinite(bpm)?Math.round(bpm):null,
       bassPct:round(pct.sub+pct.bass),subBassPct:round(pct.sub),lowMidPct:round(pct.lowMid),
@@ -801,7 +801,7 @@
     if(!Array.isArray(channels)||!channels.length||!Number.isFinite(sampleRate)||sampleRate<4000)return null;
     const length=Math.min(...channels.map(channel=>channel.length));
     if(!length)return null;
-    const stride=Math.max(1,Math.floor(sampleRate/11025)),rate=sampleRate/stride;
+    const stride=Math.max(1,Math.round(sampleRate/16000)),rate=sampleRate/stride;
     const cutoffs=[40,90,180,500,2000,Math.min(8000,rate*.45)];
     const alpha=cutoffs.map(frequency=>1-Math.exp(-2*Math.PI*frequency/rate));
     const low=new Float64Array(cutoffs.length),frameSize=Math.max(1,Math.round(rate*.085)),frames=[];
@@ -1005,6 +1005,18 @@
   function renderBlindPredictions(revealed) {
     const list=$('blind-predictions');list.replaceChildren();
     if(!blindPredictions)return;
+    if(revealed&&blindAnswerKey){
+      const metrics=blindMetrics(blindPredictions,blindAnswerKey);
+      const pct=value=>value===null?'—':value.toFixed(1)+'%';
+      const grid=document.createElement('div');grid.className='blind-metrics';
+      [['ACURÁCIA',pct(metrics.accuracy)],['PRECISÃO',pct(metrics.precision)],['RECALL',pct(metrics.recall)],['COBERTURA',pct(metrics.coverage)]].forEach(([label,value])=>{
+        const card=document.createElement('div');card.className='blind-metric';
+        const small=document.createElement('small');small.textContent=label;
+        const strong=document.createElement('strong');strong.textContent=value;
+        card.append(small,strong);grid.append(card);
+      });
+      list.append(grid);
+    }
     blindPredictions.forEach(row=>{
       const item=document.createElement('div');item.className='blind-result-row';
       const id=document.createElement('strong');id.textContent=row.id;
@@ -1012,7 +1024,7 @@
       detail.textContent='Compatibilidade: '+(row.score===null?'—':row.score+'/100')+' · cobertura '+row.coverage+'%';
       const decision=document.createElement('strong');decision.textContent=row.predicted==='compatible'?'COMPATÍVEL':row.predicted==='not-compatible'?'FORA DO PERFIL':'INCONCLUSIVO';
       item.append(id,detail,decision);
-      if(revealed&&blindAnswerKey){
+      if(revealed&&blindAnswerKey&&blindAnswerKey[row.id]){
         const answer=blindAnswerKey[row.id];
         const actual=document.createElement('small');actual.textContent='Referência: '+answer.name+' · gabarito: '+(answer.label==='approved'?'APROVADA':'REPROVADA');
         const outcome=document.createElement('strong');
@@ -1027,10 +1039,6 @@
     const metrics=blindMetrics(blindPredictions,blindAnswerKey);
     const pct=value=>value===null?'—':value.toFixed(1)+'%';
     setMessage('blind-result','Gabarito revelado. Acurácia nas decisões conclusivas: '+pct(metrics.accuracy)+' · Cobertura das decisões: '+pct(metrics.coverage)+'. '+metrics.tp+' aprovadas detectadas, '+metrics.fn+' aprovadas perdidas, '+metrics.fp+' reprovadas aceitas e '+metrics.tn+' reprovadas corretamente afastadas. '+metrics.inconclusive+' inconclusivas.');
-    const grid=document.createElement('div');grid.className='blind-metrics';
-    const cards=[['ACURÁCIA',pct(metrics.accuracy)],['PRECISÃO',pct(metrics.precision)],['RECALL',pct(metrics.recall)],['COBERTURA',pct(metrics.coverage)]];
-    cards.forEach(([label,value])=>{const card=document.createElement('div');card.className='blind-metric';const small=document.createElement('small');small.textContent=label;const strong=document.createElement('strong');strong.textContent=value;card.append(small,strong);grid.append(card);});
-    $('blind-predictions').replaceChildren(grid);
     renderBlindPredictions(true);
     $('blind-reveal').disabled=true;
   }
@@ -1123,6 +1131,13 @@
   });
   renderCandidates();
   $('local-analyze').addEventListener('click',analyzeLocalAudio);
+  $('save-local-analysis').addEventListener('click',saveLocalAnalysis);
+  $('audio-profile').addEventListener('change',renderProfileDescription);
+  $('audio-vocal').addEventListener('change',()=>{if(lastLocalAnalysis)renderAudioProfile(lastLocalAnalysis,'arquivo local');else if(captured.features)renderAudioProfile(captured.features,'captura da aba');});
+  $('blind-files').addEventListener('change',blindFilesChanged);
+  $('blind-run').addEventListener('click',runBlindTest);
+  $('blind-reveal').addEventListener('click',revealBlindTest);
+  $('blind-reset').addEventListener('click',resetBlindTest);
   $('search-button').addEventListener('click',explore);
   $('open-creative-center').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://ads.tiktok.com/business/creativecenter/');});
   $('open-tech-house-search').addEventListener('click',event=>{event.preventDefault();openTikTokUrl('https://www.tiktok.com/search?q=tech%20house%20vocal');});
@@ -1143,5 +1158,5 @@
   $('save-capture').addEventListener('click',saveCapture);
   window.addEventListener('pagehide',()=>{if(mediaStream)stopCapture(false);});
   if(window.TokFlowNative&&(typeof window.TokFlowNative.openTikTok==='function'||typeof window.TokFlowNative.postMessage==='function'))setMessage('browser-status','WebView nativo do TokFlow ativo. As buscas e os vídeos abrem dentro do aplicativo.');
-  initBars();resetCaptured();render();
+  initBars();resetCaptured();render();renderProfileDescription();updateBlindRunButton();
 })();
