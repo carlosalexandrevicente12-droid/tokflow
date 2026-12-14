@@ -2,6 +2,8 @@ name: Validar XAND Music Radar
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [feat/xand-audio-profiles-blind-eval]
   workflow_dispatch:
 permissions:
   contents: read
