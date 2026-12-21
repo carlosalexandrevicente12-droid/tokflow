@@ -112,3 +112,8 @@ exemplo `2026-01-05T18:00:00-03:00`, para publicação e coleta. O painel aceita
 recente com a mediana dos anteriores. O marcador local estima mudanças na energia
 de graves; a detecção de vocal e a confirmação do drop são feitas ao ouvir.
 Os pontos podem ser exportados em JSON sem exportar o áudio.
+
+
+## Curadoria de faixas
+
+Em **Pesquisa e testes → Curadoria de faixas**, classifique o post e descarte conteúdo que não é sobre a faixa e reposts. Após ouvir, registre vocal, grave, estilo e BPM (118–126); sem escuta, o status é pendente. O Radar agrupa pelo ID exato do som, mostra compartilhamentos e salvamentos por mil views e procura repetição do desempenho em pelo menos dois perfis. A régua experimental é 2× a mediana de compartilhamentos de ao menos três outros posts musicais independentes do mesmo perfil, com idade à coleta de ±4 dias e sem o mesmo som. Sem base suficiente, um som com áudio adequado fica em observação. Tudo é local; não há coleta, publicação ou aprovação automática.

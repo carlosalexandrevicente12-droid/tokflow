@@ -185,6 +185,24 @@
   <h3>Rastreador de sons</h3>
   <p>Até 10 sons com o mesmo ID em dois ou mais perfis. Ordem pelo número de perfis no período selecionado, não pelo volume global do TikTok.</p>
   <ol id="sound-results"></ol>
+  <h3>Curadoria de faixas</h3>
+  <p>Revise o assunto de cada post. Para validar o som, ouça o áudio real e registre os critérios. Nenhuma faixa é aprovada só pelos números.</p>
+  <form id="curation-review">
+    <div class="fields-2">
+      <div class="field"><label for="curation-post">Post para revisar</label><select id="curation-post" required></select></div>
+      <div class="field"><label for="curation-topic">O post é sobre o som?</label><select id="curation-topic"><option value="">Sem revisão</option><option value="music">Sim, a faixa é o assunto</option><option value="other">Não (notícia, meme, tutorial ou trilha de fundo)</option></select></div>
+      <div class="field"><label for="curation-kind">Postagem</label><select id="curation-kind"><option value="">Sem revisão</option><option value="original">Vídeo próprio ou uso independente</option><option value="repost">Repost ou duplicata</option></select></div>
+      <div class="field"><label for="curation-style">Estilo ouvido</label><select id="curation-style"><option value="">Não conferido</option><option value="fit">Dark ou hipnótico</option><option value="other">Fora do perfil (inclui dance antigo)</option></select></div>
+      <div class="field"><label for="curation-vocal">Vocal ouvido</label><select id="curation-vocal"><option value="">Não conferido</option><option value="yes">Presente</option><option value="no">Ausente</option></select></div>
+      <div class="field"><label for="curation-bass">Grave ouvido</label><select id="curation-bass"><option value="">Não conferido</option><option value="yes">Marcante</option><option value="no">Não é marcante</option></select></div>
+      <div class="field"><label for="curation-bpm">BPM do áudio (faixa: 118–126)</label><input type="number" id="curation-bpm" min="1" max="300" step="any" placeholder="Não conferido"></div>
+    </div>
+    <button type="submit" class="btn primary">Salvar revisão local</button>
+  </form>
+  <p id="curation-status" role="status"></p>
+  <div class="field"><label for="curation-filter">Mostrar na lista de faixas</label><select id="curation-filter"><option value="active">Faixas não descartadas</option><option value="pending">Áudio a conferir</option><option value="observe">Em observação</option><option value="candidate">Candidatas a teste</option><option value="excluded">Fora do perfil ou do assunto</option><option value="all">Todas</option></select></div>
+  <p>Até 10 resultados. Sinal repetido: o mesmo ID teve ao menos o dobro de compartilhamentos da mediana em dois perfis, com pelo menos três posts musicais de comparação por perfil, medidos em idades próximas (±4 dias). Reposts não contam. A lista não é aprovação para publicar.</p>
+  <ol id="curation-results"></ol>
   <h3>Testes do XandMusic</h3>
   <p>Compara o post mais recente com a mediana dos outros posts de @xanndmusic, só com coleta entre 23h e 25h depois da postagem e anterior à data de referência ou no mesmo dia.</p>
   <div id="test-results"></div>

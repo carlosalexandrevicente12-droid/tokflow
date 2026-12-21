@@ -802,6 +802,101 @@
   function soundName(id,rows){
     return (rows.find(r=>r.sound_title)?.sound_title||'Som')+' · ID '+id;
   }
+  const reviewKey='xand-radar-curation-v1';
+  let reviews={};
+  try { reviews=JSON.parse(localStorage.getItem(reviewKey)||'{}')||{}; } catch {}
+  let curationSample=[];
+  const postReview=r=>reviews['post:'+r.id]||{};
+  const audioKey=r=>r.sound_id?'sound:'+r.sound_id:'audio:'+r.id;
+  const audioReview=r=>reviews[audioKey(r)]||{};
+  const screened=r=>postReview(r).topic==='music'&&postReview(r).kind==='original';
+  const excluded=r=>postReview(r).topic==='other'||postReview(r).kind==='repost';
+  const ageAtMeasure=r=>((stamp(r.measured)??day(dateValue(r.measured)))-(stamp(r.published)??day(dateValue(r.published))))/86400000;
+  function median(values){
+    const a=values.filter(Number.isFinite).sort((x,y)=>x-y), i=a.length>>1;
+    return !a.length?null:a.length%2?a[i]:(a[i-1]+a[i])/2;
+  }
+  function signal(r,peers){
+    const age=ageAtMeasure(r);
+    if(r.shares===null||age<0||!screened(r))return null;
+    const base=peers.filter(p=>p.id!==r.id&&p.shares!==null&&
+      (!r.sound_id||p.sound_id!==r.sound_id)&&timeKey(p.measured)<=timeKey(r.measured)&&
+      ageAtMeasure(p)>=0&&Math.abs(ageAtMeasure(p)-age)<=4);
+    const typical=median(base.map(p=>p.shares));
+    return base.length>=3&&typical>0?{n:base.length,multiple:r.shares/typical}:null;
+  }
+  function fitAudio(a){
+    if(a.style==='other'||a.vocal==='no'||a.bass==='no'||(Number.isFinite(a.bpm)&&(a.bpm<118||a.bpm>126)))return 'excluded';
+    return a.style==='fit'&&a.vocal==='yes'&&a.bass==='yes'&&Number.isFinite(a.bpm)?'fit':'pending';
+  }
+  function fillReview(){
+    const r=curationSample.find(p=>p.id===$('curation-post').value);
+    const p=r?postReview(r):{},a=r?audioReview(r):{};
+    for(const [k,v] of Object.entries({topic:p.topic,kind:p.kind,style:a.style,vocal:a.vocal,bass:a.bass,bpm:a.bpm})){
+      $('curation-'+k).value=v??'';
+    }
+  }
+  function renderCuration(sample,all){
+    const select=$('curation-post');if(!select)return;
+    const pre=select.value;
+    curationSample=[...sample].sort((a,b)=>timeKey(b.published)-timeKey(a.published));
+    select.replaceChildren(el('option','Selecione um post'));
+    select.firstChild.value='';
+    for(const r of curationSample){
+      const o=el('option',r.profile+' · '+brDay(r.published)+' · '+(r.sound_title||r.id));
+      o.value=r.id;select.append(o);
+    }
+    select.value=curationSample.some(r=>r.id===pre)?pre:'';
+    fillReview();
+    const peerMap=new Map(group(all.filter(screened),'profile'));
+    const modes=$('curation-filter').value;
+    const grouped=new Map();
+    for(const r of sample){
+      const key=audioKey(r);
+      if(!grouped.has(key))grouped.set(key,[]);
+      grouped.get(key).push(r);
+    }
+    const ordered=[...grouped.values()].map(rs=>{
+      const live=rs.filter(r=>!excluded(r)),ok=live.filter(screened),review=fitAudio(audioReview(rs[0]));
+      const checks=ok.map(r=>[r,signal(r,peerMap.get(r.profile)||[])]);
+      const winners=new Set(checks.filter(([,v])=>v&&v.multiple>=2).map(([r])=>r.profile));
+      const state=!live.length||review==='excluded'?'excluded':review==='pending'?'pending':winners.size>=2&&rs[0].sound_id?'candidate':'observe';
+      return {rs,live,ok,checks,state,winners:winners.size,reach:Math.max(0,...live.map(r=>r.views??0))};
+    }).filter(x=>modes==='all'||(modes==='active'?x.state!=='excluded':modes===x.state))
+      .sort((a,b)=>b.winners-a.winners||b.reach-a.reach).slice(0,10);
+    const out=$('curation-results');out.replaceChildren();
+    const label={candidate:'Candidata a teste',observe:'Em observação',pending:'Áudio a conferir',excluded:'Fora do perfil ou do assunto'};
+    const rate=(rs,k)=>median(rs.filter(r=>r.views>0&&r[k]!==null).map(r=>1000*r[k]/r.views));
+    const short=n=>n===null?'não disponível':n.toLocaleString('pt-BR',{maximumFractionDigits:2});
+    if(!ordered.length)out.append(el('li','Nenhuma faixa nesse filtro.'));
+    for(const {rs,ok,checks,state,winners} of ordered){
+      const r=rs[0],title=r.sound_id?soundName(r.sound_id,rs):((r.sound_title||r.profile)+' · sem ID de som');
+      const li=el('li',title+' · '+label[state]);
+      li.append(el('p',winners+' perfis acima da régua · '+new Set(ok.map(x=>x.profile)).size+' perfis com uso independente revisado · por mil views: '+short(rate(ok,'shares'))+' compartilhamentos / '+short(rate(ok,'saves'))+' salvamentos'));
+      const summary=el('details');summary.append(el('summary','Comparações por post'));
+      const metrics=el('ul');
+      for(const [p,v] of checks){metrics.append(el('li',p.profile+' · '+brDay(p.published)+' · '+(p.shares===null?'compartilhamentos não disponíveis':format.format(p.shares)+' compartilhamentos')+' · '+(v?short(v.multiple)+'× a mediana ('+v.n+' posts)':'sem base comparável')));}
+      if(!checks.length)metrics.append(el('li','Nenhum post musical e independente revisado.'));
+      summary.append(metrics);li.append(summary,details(rs));out.append(li);
+    }
+  }
+  if($('curation-review')){
+    $('curation-post').addEventListener('change',fillReview);
+    $('curation-filter').addEventListener('change',refresh);
+    $('curation-review').addEventListener('submit',e=>{
+      e.preventDefault();
+      const r=curationSample.find(p=>p.id===$('curation-post').value);
+      if(!r)return;
+      const v=k=>$('curation-'+k).value;
+      const n=v('bpm')===''?null:Number(v('bpm'));
+      if(n!==null&&(!Number.isFinite(n)||n<1||n>300))return;
+      const next={...reviews,['post:'+r.id]:{topic:v('topic'),kind:v('kind')},[audioKey(r)]:{style:v('style'),vocal:v('vocal'),bass:v('bass'),bpm:n}};
+      try{
+        localStorage.setItem(reviewKey,JSON.stringify(next));reviews=next;
+        $('curation-status').textContent='Revisão salva neste dispositivo.';refresh();
+      }catch{$('curation-status').textContent='Não foi possível salvar a revisão neste dispositivo.';}
+    });
+  }
   function renderTest(rows){
     const out=$('test-results');out.replaceChildren();
     const exact=rows.filter(r=>{const p=stamp(r.published),m=stamp(r.measured);return r.profile==='@xanndmusic'&&p!==null&&m!==null&&Math.abs((m-p)/3600000-24)<=1;});
@@ -823,7 +918,7 @@
   }
   function refresh(){
     const ref=$('metrics-reference').value;
-    if(day(ref)===null){$('metrics-coverage').textContent='Escolha uma data de referência válida.';$('metrics-results').replaceChildren();$('sound-results').replaceChildren();$('test-results').replaceChildren();return;}
+    if(day(ref)===null){$('metrics-coverage').textContent='Escolha uma data de referência válida.';$('metrics-results').replaceChildren();$('sound-results').replaceChildren();$('test-results').replaceChildren();if($('curation-post'))renderCuration([],[]);return;}
     const cutoff=day(ref);
     const all=[...libraryRows(),...read(key).map(normalize).filter(Boolean)].filter(r=>day(dateValue(r.published))<=cutoff&&day(dateValue(r.measured))<=cutoff);
     const [min,max]=[[0,6],[7,29],[30,179]][Number($('metrics-period').value)]||[0,6];
@@ -839,6 +934,7 @@
     const repeated=group(sample,'sound_id').map(([id,rs])=>({id,rs,n:new Set(rs.map(r=>r.profile)).size})).filter(v=>v.n>=2).sort((a,b)=>b.n-a.n||b.rs.length-a.rs.length||a.id.localeCompare(b.id)).slice(0,10);
     if(!repeated.length)sounds.append(el('li','Nenhum ID de som repetido em perfis diferentes neste recorte.'));
     for(const {id,rs,n} of repeated){const li=el('li',soundName(id,rs)+' · '+n+' perfis distintos · '+rs.length+' vídeos');li.append(details(rs));sounds.append(li);}
+    renderCuration(sample,pickLatest(all));
     renderTest(all);
   }
   $('metrics-reference').max=today();$('metrics-reference').value=today();
