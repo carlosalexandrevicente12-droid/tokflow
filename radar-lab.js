@@ -180,6 +180,7 @@
     $('genre-breakdown').innerHTML=byGenre.size ? Array.from(byGenre).sort((a,b)=>b[1]-a[1]).map(([name,n])=>'<div class="genre-row"><span>'+escapeText(name)+'</span><strong>'+showNumber(n)+'</strong></div>').join('') : 'Nenhuma visualização cadastrada.';
     $('save-capture').disabled=!(selected() && captured.sec>=8);
     renderPosts();renderSuggestions();renderCharts();
+    if(typeof window.dispatchEvent==='function')window.dispatchEvent(new Event('tokflow:rankings-refresh'));
   }
   function onLibraryClick(event) {
     const button=event.target.closest('button[data-action]'); if(!button)return;
@@ -713,4 +714,222 @@
   window.addEventListener('pagehide',()=>{if(mediaStream)stopCapture(false);});
   if(window.TokFlowNative&&(typeof window.TokFlowNative.openTikTok==='function'||typeof window.TokFlowNative.postMessage==='function'))setMessage('browser-status','WebView nativo do TokFlow ativo. As buscas e os vídeos abrem dentro do aplicativo.');
   initBars();resetCaptured();render();
+})();
+
+/* Rankings e medições são locais. Não consultam nem modificam a conta TikTok. */
+(function () {
+  'use strict';
+  const $=id=>document.getElementById(id);
+  if (!$('metrics-filters')) return;
+  const key='xand-radar-metrics-v1';
+  const fields=['url','published','measured','source','sound_id','sound_title','views','likes','shares','saves'];
+  const metrics=['views','likes','shares','saves'];
+  const labels={views:'Visualizações',likes:'Curtidas',shares:'Compartilhamentos',saves:'Salvamentos'};
+  const format=new Intl.NumberFormat('pt-BR');
+  const saoPaulo=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+  const today=()=>saoPaulo.format(new Date());
+  const day=s=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;const n=Date.parse(s+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===s?n:null;};
+  const stamp=s=>{if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(s)||day(s.slice(0,10))===null)return null;const n=Date.parse(s);return Number.isFinite(n)?n:null;};
+  const dateValue=s=>{const n=stamp(s);return n===null?(day(s)===null?'':s):saoPaulo.format(n);};
+  const count=v=>/^\d+$/.test(String(v??'').trim())&&Number.isSafeInteger(Number(v))?Number(v):null;
+  const clean=(v,max)=>String(v??'').trim().slice(0,max);
+
+  function parseCsv(text){
+    const lines=[];let row=[],value='',quoted=false;const sep=text.split(/\r?\n/,1)[0].includes(';')?';':',';
+    for(let i=0;i<text.length;i++){
+      const c=text[i];
+      if(c==='"'){
+        if(quoted&&text[i+1]==='"'){value+='"';i++;}
+        else if(quoted||!value)quoted=!quoted;
+        else throw Error('Aspas inválidas no CSV.');
+      }else if(!quoted&&c===sep){row.push(value);value='';}
+      else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&text[i+1]==='\n')i++;row.push(value);lines.push(row);row=[];value='';}
+      else value+=c;
+    }
+    if(quoted)throw Error('Aspas abertas no CSV.');
+    if(value||row.length){row.push(value);lines.push(row);}
+    const heads=(lines.shift()||[]).map(v=>v.trim().toLowerCase());
+    if(new Set(heads).size!==heads.length||!fields.slice(0,4).every(f=>heads.includes(f)))throw Error('Use os cabeçalhos do modelo CSV.');
+    return lines.filter(line=>line.some(v=>v.trim())).map(line=>line.length===heads.length?Object.fromEntries(heads.map((h,i)=>[h,line[i]])):null);
+  }
+
+  function normalize(r){
+    if(!r||typeof r!=='object')return null;
+    const m=clean(r.url,500).match(/^https:\/\/(?:www\.)?tiktok\.com\/(@[\w.]+)\/video\/(\d{10,25})\/?(?:[?#][^\s]*)?$/i);
+    const published=clean(r.published,40),measured=clean(r.measured,40),source=clean(r.source,300);
+    const p=dateValue(published),d=dateValue(measured);
+    const pt=stamp(published),dt=stamp(measured);
+    if(!m||!source||!p||!d||d<p||d>today()||(dt!==null&&dt>Date.now())||(pt!==null&&dt!==null&&dt<pt))return null;
+    const id=clean(r.sound_id,40);
+    if(id&&!/^\d{5,25}$/.test(id))return null;
+    const result={id:m[2],profile:m[1].toLowerCase(),url:'https://www.tiktok.com/'+m[1].toLowerCase()+'/video/'+m[2],published,measured,source,sound_id:id,sound_title:clean(r.sound_title,140)};
+    for(const k of metrics){
+      const v=r[k];
+      result[k]=count(v);
+      if(v!=null&&String(v).trim()!==''&&result[k]===null)return null;
+    }
+    return result;
+  }
+  function read(k){try{const v=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(v)?v:[];}catch{return [];}}
+  function libraryRows(){
+    return read('xand-music-radar-v1').flatMap(t=>(Array.isArray(t?.posts)?t.posts:[]).map(p=>p&&({...p,source:'Biblioteca TokFlow',sound_title:t.title}))).map(normalize).filter(Boolean);
+  }
+  function timeKey(s){return stamp(s)??day(s);}
+  function pickLatest(rows){
+    const map=new Map();
+    for(const r of rows){const prev=map.get(r.id);if(!prev||timeKey(r.measured)>=timeKey(prev.measured))map.set(r.id,r);}
+    return [...map.values()];
+  }
+  function download(filename,text,type){
+    const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');
+    a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }
+  function el(tag,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;}
+  function brDay(s){return dateValue(s).split('-').reverse().join('/');}
+  function details(rows,k){
+    const out=el('details');out.append(el('summary','Posts, fontes e datas ('+rows.length+')'));
+    const list=el('ul');
+    for(const r of rows){
+      const li=el('li');const link=el('a',r.profile+' · '+brDay(r.published));link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';li.append(link,document.createTextNode(' · '+r.source+' · coleta '+brDay(r.measured)+(k?' · '+(r[k]===null?'não disponível':format.format(r[k])):'')));list.append(li);
+    }
+    out.append(list);return out;
+  }
+  function group(rows,dimension){
+    const g=new Map();
+    for(const r of rows){const id=r[dimension];if(id){if(!g.has(id))g.set(id,[]);g.get(id).push(r);}}
+    return [...g.entries()];
+  }
+  function soundName(id,rows){
+    return (rows.find(r=>r.sound_title)?.sound_title||'Som')+' · ID '+id;
+  }
+  function renderTest(rows){
+    const out=$('test-results');out.replaceChildren();
+    const exact=rows.filter(r=>{const p=stamp(r.published),m=stamp(r.measured);return r.profile==='@xanndmusic'&&p!==null&&m!==null&&Math.abs((m-p)/3600000-24)<=1;});
+    const distance=r=>Math.abs(stamp(r.measured)-stamp(r.published)-86400000);
+    const closest=new Map();
+    for(const r of exact)if(!closest.has(r.id)||distance(r)<distance(closest.get(r.id)))closest.set(r.id,r);
+    const [current,...past]=[...closest.values()].sort((a,b)=>stamp(b.published)-stamp(a.published));
+    if(!current){out.append(el('p','Sem coleta de 24h com horário completo. Datas sem hora não são usadas nesta comparação.'));return;}
+    const hours=(stamp(current.measured)-stamp(current.published))/3600000;
+    out.append(el('p','Post em '+brDay(current.published)+' · coleta com '+hours.toLocaleString('pt-BR',{maximumFractionDigits:1})+' h'));
+    const list=el('ul');
+    for(const k of metrics){
+      const values=past.map(r=>r[k]).filter(v=>v!==null).sort((a,b)=>a-b);
+      const i=Math.floor(values.length/2);
+      const median=!values.length?null:values.length%2?values[i]:(values[i-1]+values[i])/2;
+      list.append(el('li',labels[k]+': '+(current[k]===null?'não disponível':format.format(current[k]))+' · mediana anterior: '+(median===null?'não disponível':format.format(median)+' ('+values.length+' posts)')));
+    }
+    out.append(list,details([current,...past]));
+  }
+  function refresh(){
+    const ref=$('metrics-reference').value;
+    if(day(ref)===null){$('metrics-coverage').textContent='Escolha uma data de referência válida.';$('metrics-results').replaceChildren();$('sound-results').replaceChildren();$('test-results').replaceChildren();return;}
+    const cutoff=day(ref);
+    const all=[...libraryRows(),...read(key).map(normalize).filter(Boolean)].filter(r=>day(dateValue(r.published))<=cutoff&&day(dateValue(r.measured))<=cutoff);
+    const [min,max]=[[0,6],[7,29],[30,179]][Number($('metrics-period').value)]||[0,6];
+    const sample=pickLatest(all).filter(r=>{const age=(cutoff-day(dateValue(r.published)))/86400000;return age>=min&&age<=max;});
+    const k=$('metrics-key').value,by=$('metrics-mode').value;
+    const verified=sample.filter(r=>(by==='profile'||r.sound_id)&&r[k]!==null);
+    $('metrics-coverage').textContent=verified.length+' de '+sample.length+' posts com dados para este ranking. Soma das últimas contagens coletadas até a referência; não representa interações ganhas dentro do período.';
+    const ranked=group(verified,by==='profile'?'profile':'sound_id').map(([id,rs])=>({id,rs,total:rs.reduce((a,r)=>a+BigInt(r[k]),0n)})).sort((a,b)=>a.total===b.total?a.id.localeCompare(b.id):a.total>b.total?-1:1).slice(0,10);
+    const out=$('metrics-results');out.replaceChildren();
+    if(!ranked.length)out.append(el('li','Nenhum resultado verificável neste recorte.'));
+    for(const {id,rs,total} of ranked){const li=el('li',(by==='profile'?id:soundName(id,rs))+' · '+format.format(total)+' · '+rs.length+' posts com dado');li.append(details(rs,k));out.append(li);}
+    const sounds=$('sound-results');sounds.replaceChildren();
+    const repeated=group(sample,'sound_id').map(([id,rs])=>({id,rs,n:new Set(rs.map(r=>r.profile)).size})).filter(v=>v.n>=2).sort((a,b)=>b.n-a.n||b.rs.length-a.rs.length||a.id.localeCompare(b.id)).slice(0,10);
+    if(!repeated.length)sounds.append(el('li','Nenhum ID de som repetido em perfis diferentes neste recorte.'));
+    for(const {id,rs,n} of repeated){const li=el('li',soundName(id,rs)+' · '+n+' perfis distintos · '+rs.length+' vídeos');li.append(details(rs));sounds.append(li);}
+    renderTest(all);
+  }
+  $('metrics-reference').max=today();$('metrics-reference').value=today();
+  $('metrics-filters').addEventListener('submit',e=>{e.preventDefault();refresh();});
+  $('metrics-template').onclick=()=>download('tokflow-modelo.csv',fields.join(',')+'\r\n','text/csv;charset=utf-8');
+  $('metrics-export').onclick=()=>download('tokflow-medicoes.json',JSON.stringify(read(key),null,2),'application/json');
+  $('metrics-file').addEventListener('change',async e=>{
+    const input=e.target,file=input.files[0];
+    if(!file)return;
+    input.disabled=true;
+    try{
+      if(file.size>5*1024*1024)throw Error('O arquivo passa de 5 MB.');
+      const body=(await file.text()).replace(/^\uFEFF/,'');
+      const data=/\.json$/i.test(file.name)?JSON.parse(body):parseCsv(body);
+      if(!Array.isArray(data)||data.length>5000)throw Error('Use uma lista com até 5.000 medições por arquivo.');
+      const state=new Map(read(key).map(normalize).filter(Boolean).map(r=>[r.id+'|'+r.measured,r]));
+      let invalid=0,duplicates=0,added=0;
+      for(const raw of data){
+        const r=normalize(raw);if(!r){invalid++;continue;}
+        const id=r.id+'|'+r.measured;
+        if(state.has(id)){duplicates++;continue;}
+        state.set(id,r);added++;
+      }
+      if(state.size>10000)throw Error('O limite local é de 10.000 medições. Exporte seus dados antes de aumentar a base.');
+      localStorage.setItem(key,JSON.stringify([...state.values()]));
+      $('metrics-status').textContent=added+' novas · '+duplicates+' repetidas ignoradas · '+invalid+' inválidas. Dados guardados neste dispositivo.';
+    }catch(err){$('metrics-status').textContent='Não foi possível importar: '+err.message;}
+    finally{input.value='';input.disabled=false;refresh();}
+  });
+  window.addEventListener('tokflow:rankings-refresh',refresh);
+  refresh();
+
+  const player=$('marker-player'),input=$('marker-file'),analyze=$('marker-analyze'),ids=['marker-vocal','marker-drop','marker-reset','marker-export'];
+  let audioFile=null,objectUrl=null,markers=[];
+  function displayTime(v){return Math.floor(v/60)+':'+(v%60).toFixed(1).padStart(4,'0');}
+  function renderMarkers(){
+    const out=$('marker-results');out.replaceChildren();
+    for(const m of markers.slice().sort((a,b)=>a.at-b.at)){
+      const li=el('li',m.label+' · '+displayTime(m.at)+' ');
+      const b=el('button','Ouvir');b.className='btn outline';b.type='button';
+      b.onclick=()=>{player.currentTime=Math.max(0,m.at-2);player.play().catch(()=>{$('marker-status').textContent='Não foi possível iniciar o áudio.';});};
+      li.append(b);out.append(li);
+    }
+    $('marker-export').disabled=!markers.length;
+  }
+  input.addEventListener('change',()=>{
+    player.pause();if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=null;player.removeAttribute('src');player.load();
+    audioFile=null;markers=[];analyze.disabled=true;for(const id of ids)$(id).disabled=true;renderMarkers();
+    const f=input.files[0];
+    if(!f||f.size>40*1024*1024){$('marker-status').textContent=f?'Arquivo maior que 40 MB.':'Nenhum áudio selecionado.';return;}
+    audioFile=f;objectUrl=URL.createObjectURL(f);player.src=objectUrl;
+    $('marker-status').textContent='Carregando áudio local…';
+  });
+  player.addEventListener('loadedmetadata',()=>{
+    if(!audioFile)return;
+    if(!Number.isFinite(player.duration)||player.duration>180){$('marker-status').textContent='Use um áudio de até 180 segundos.';return;}
+    analyze.disabled=false;for(const id of ids.slice(0,3))$(id).disabled=false;
+    $('marker-status').textContent='Áudio disponível. Vocal e drop ainda não verificados.';
+  });
+  player.addEventListener('error',()=>{if(audioFile)$('marker-status').textContent='Formato de áudio não suportado neste aparelho.';});
+  for(const [id,label] of [['marker-vocal','Vocal confirmado ao ouvir'],['marker-drop','Drop confirmado ao ouvir']]){
+    $(id).onclick=()=>{if(!audioFile)return;markers=markers.filter(m=>m.label!==label);markers.push({at:player.currentTime,label,automatic:false});renderMarkers();};
+  }
+  $('marker-reset').onclick=()=>{markers=[];renderMarkers();};
+  $('marker-export').onclick=()=>download('tokflow-trechos.json',JSON.stringify({file:audioFile?.name,markers},null,2),'application/json');
+  analyze.onclick=async()=>{
+    if(!audioFile||!Number.isFinite(player.duration)||player.duration>180)return;
+    let ctx;input.disabled=true;analyze.disabled=true;
+    try{
+      $('marker-status').textContent='Analisando o sinal real do arquivo local…';
+      const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error('Análise local indisponível neste aparelho.');
+      ctx=new Audio();const decoded=await ctx.decodeAudioData(await audioFile.arrayBuffer());
+      if(decoded.duration>180)throw Error('Use um áudio de até 180 segundos.');
+      const sr=decoded.sampleRate,step=Math.max(1,Math.floor(sr/12000)),effective=sr/step,windowSamples=Math.round(effective/4);
+      const audio=Array.from({length:Math.min(2,decoded.numberOfChannels)},(_,c)=>decoded.getChannelData(c));
+      const low=audio.map(()=>0),alpha=1-Math.exp(-2*Math.PI*145/effective);
+      let energy=0,n=0;const frames=[];
+      for(let i=0;i<decoded.length;i+=step){
+        for(let c=0;c<audio.length;c++){low[c]+=alpha*(audio[c][i]-low[c]);energy+=low[c]*low[c];}
+        if(++n===windowSamples){frames.push(Math.sqrt(energy/(n*audio.length)));n=0;energy=0;}
+      }
+      const peak=frames.reduce((a,b)=>Math.max(a,b),0),candidates=[];
+      for(let j=4;j+3<frames.length;j++){
+        const past=frames.slice(j-4,j).reduce((a,b)=>a+b,0)/4,next=frames.slice(j,j+4).reduce((a,b)=>a+b,0)/4;
+        if(next>Math.max(.003,peak*.22)&&next>past*1.65&&next-past>peak*.12)candidates.push({at:j*.25,score:next-past});
+      }
+      const picks=[];
+      for(const c of candidates.sort((a,b)=>b.score-a.score))if(picks.length<5&&picks.every(p=>Math.abs(p.at-c.at)>=5))picks.push({at:c.at,label:'Entrada de grave sugerida',automatic:true});
+      markers=[...markers.filter(m=>!m.automatic),...picks];renderMarkers();
+      $('marker-status').textContent=picks.length?picks.length+' possíveis entradas de grave. Vocal e drop exigem conferência ao ouvir.':'Nenhuma entrada de grave detectada com confiança neste áudio. Você ainda pode marcar ao ouvir.';
+    }catch(err){$('marker-status').textContent='Não foi possível analisar: '+err.message;}
+    finally{if(ctx)try{await ctx.close();}catch{}input.disabled=false;analyze.disabled=false;}
+  };
 })();

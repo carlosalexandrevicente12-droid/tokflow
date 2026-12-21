@@ -19,6 +19,7 @@
     <a href="#descoberta" class="nav-active"><span>◈</span> Descoberta</a>
     <a href="#laboratorio"><span>◉</span> Análise ao vivo</a>
     <a href="#biblioteca"><span>▤</span> Biblioteca</a>
+    <a href="#pesquisa-dados">Pesquisa e testes</a>
     <a href="#desempenho"><span>▥</span> Desempenho</a>
   </nav>
   <div class="side-label">ATALHOS OFICIAIS</div>
@@ -39,7 +40,7 @@
       <span class="eyebrow">CENTRAL DE PESQUISA MUSICAL <span class="dash">—</span> @XANNDMUSIC</span>
       <h1>Encontre novos sons.<br><em>Entenda os padrões.</em></h1>
       <p>Pesquise no TikTok, ouça no próprio navegador, capture os indicadores do áudio da aba sem baixar vídeos e organize o que funciona para seus posts.</p>
-      <div class="hero-buttons"><a class="btn primary" href="#laboratorio">◉ Analisar som da aba</a><a class="btn outline" href="#descoberta">Explorar músicas →</a></div>
+      <div class="hero-buttons"><a class="btn outline" href="#pesquisa-dados">Pesquisa e testes</a><a class="btn primary" href="#laboratorio">◉ Analisar som da aba</a><a class="btn outline" href="#descoberta">Explorar músicas →</a></div>
     </div>
     <div class="hero-decoration" aria-hidden="true">
        <div class="glow-orbit"></div><div class="circle-core"><span>✳</span></div>
@@ -163,6 +164,43 @@
     <div class="notice"><b>Limitação importante:</b> o mesmo áudio pode ser usado em vários vídeos com imagens diferentes. Os registros são manuais; não determinam causalidade nem coletam o histórico da conta em segundo plano.</div>
   </section>
   <footer> XAND MUSIC RADAR · 2026 · Dados locais. Nenhum áudio capturado é enviado ou gravado. <a href="./index.html">XAND TREND ↗</a></footer>
+<section id="pesquisa-dados" class="panel radar-tools" aria-labelledby="radar-tools-title">
+  <h2 id="radar-tools-title">Pesquisa e testes</h2>
+  <p>Use dados da Biblioteca ou importe medições. O Radar não coleta números sozinho do TikTok.</p>
+  <div class="field"><label for="metrics-file">Importar medições em CSV ou JSON (até 5 MB)</label><input type="file" id="metrics-file" accept=".csv,.json,text/csv,application/json"></div>
+  <button type="button" class="btn outline" id="metrics-template">Baixar modelo CSV</button>
+  <button type="button" class="btn outline" id="metrics-export">Exportar medições importadas</button>
+  <p id="metrics-status" class="status" role="status" aria-live="polite"></p>
+  <form id="metrics-filters">
+    <div class="fields-2">
+      <div class="field"><label for="metrics-period">Idade da postagem</label><select id="metrics-period"><option value="0">Últimos 7 dias (inclui hoje)</option><option value="1">De 8 a 30 dias</option><option value="2">De 31 a 180 dias</option></select></div>
+      <div class="field"><label for="metrics-mode">Ranking por</label><select id="metrics-mode"><option value="profile">Perfil</option><option value="sound">Som com ID confirmado</option></select></div>
+      <div class="field"><label for="metrics-key">Métrica</label><select id="metrics-key"><option value="shares">Compartilhamentos</option><option value="likes">Curtidas</option><option value="views">Visualizações</option><option value="saves">Salvamentos</option></select></div>
+      <div class="field"><label for="metrics-reference">Data de referência (Brasília)</label><input type="date" id="metrics-reference" required></div>
+    </div>
+    <button class="btn primary" type="submit">Atualizar pesquisa</button>
+  </form>
+  <h3>Top 10 da amostra</h3><p id="metrics-coverage"></p>
+  <ol id="metrics-results"></ol>
+  <h3>Rastreador de sons</h3>
+  <p>Até 10 sons com o mesmo ID em dois ou mais perfis. Ordem pelo número de perfis no período selecionado, não pelo volume global do TikTok.</p>
+  <ol id="sound-results"></ol>
+  <h3>Testes do XandMusic</h3>
+  <p>Compara o post mais recente com a mediana dos outros posts de @xanndmusic, só com coleta entre 23h e 25h depois da postagem e anterior à data de referência ou no mesmo dia.</p>
+  <div id="test-results"></div>
+  <h3>Marcador de trechos</h3>
+  <p>Use um arquivo de áudio autorizado. O Radar estima entradas de grave pelo sinal real. Ouça para confirmar o drop e marque o vocal quando ele entrar.</p>
+  <div class="field"><label for="marker-file">Áudio local (até 40 MB e 180 s)</label><input type="file" id="marker-file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"></div>
+  <audio id="marker-player" controls preload="metadata" aria-label="Ouvir áudio local"></audio>
+  <div class="radar-actions">
+    <button type="button" class="btn outline" id="marker-analyze" disabled>Detectar entradas de grave</button>
+    <button type="button" class="btn outline" id="marker-vocal" disabled>Marcar vocal neste ponto</button>
+    <button type="button" class="btn outline" id="marker-drop" disabled>Confirmar drop neste ponto</button>
+    <button type="button" class="btn outline" id="marker-reset" disabled>Limpar marcações</button>
+    <button type="button" class="btn outline" id="marker-export" disabled>Baixar pontos anotados</button>
+  </div>
+  <p id="marker-status" class="status" role="status" aria-live="polite">Nenhum áudio selecionado.</p><ul id="marker-results"></ul>
+</section>
 </main>
 </div>
 </body>

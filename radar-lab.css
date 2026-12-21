@@ -6,3 +6,13 @@
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
 /* Comparação por idade, sem biblioteca externa. */
 .comparison-row{margin:0 0 14px}.comparison-label{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:12px}.comparison-label span{overflow-wrap:anywhere;color:var(--muted)}.comparison-label strong{flex-shrink:0;color:var(--green)}.comparison-bar{height:9px;background:#263645;border-radius:6px;overflow:hidden;margin-top:5px}.comparison-bar>div{height:100%;background:var(--cyan);border-radius:6px}#chart-engagement .comparison-bar>div{background:var(--green)}
+
+.radar-tools { margin-block: 1.5rem; padding: clamp(1rem, 3vw, 1.7rem); min-width: 0; }
+.radar-tools h3 { margin-top: 1.6rem; }
+.radar-tools p, .radar-tools li { overflow-wrap: anywhere; }
+.radar-tools li { margin-block: .5rem; }
+.radar-tools input, .radar-tools select, .radar-tools button { min-height: 44px; max-width: 100%; }
+.radar-tools audio { display: block; width: min(100%, 32rem); margin-block: .5rem; }
+.radar-tools .radar-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.radar-tools details { margin-block: .25rem; }
+.radar-tools summary { cursor: pointer; padding-block: .45rem; }
