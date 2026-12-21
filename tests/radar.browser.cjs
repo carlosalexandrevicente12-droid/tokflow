@@ -11,17 +11,17 @@ const server=http.createServer((req,res)=>{
   if(!files[pathname]){res.writeHead(404);res.end();return;}
   res.writeHead(200,{'Content-Type':files[pathname]});res.end(fs.readFileSync(path.join(root,pathname.slice(1))));
 });
-function wav(frequency){
-  const rate=48000,n=rate,b=Buffer.alloc(44+n*2);
+function wav(frequency,seconds=1,onset=0){
+  const rate=48000,n=rate*seconds,b=Buffer.alloc(44+n*2);
   b.write('RIFF',0);b.writeUInt32LE(b.length-8,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);
-  for(let i=0;i<n;i++)b.writeInt16LE(Math.round(16384*Math.sin(2*Math.PI*frequency*i/rate)),44+2*i);
+  for(let i=0;i<n;i++)b.writeInt16LE(Math.round((i>=onset*rate?16384:0)*Math.sin(2*Math.PI*frequency*i/rate)),44+2*i);
   return b;
 }
 async function main(){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   let browser;
   try{
-    browser=await chromium.launch({headless:true});
+    browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH});
     const page=await browser.newPage({viewport:{width:390,height:844}});
     const errors=[];page.on('pageerror',err=>errors.push(err.message));
     await page.route('https://www.tiktok.com/**',async route=>{
@@ -76,6 +76,49 @@ async function main(){
       assert.match(result,frequency===0?/silêncio/:/dBFS/);
       console.log('WASM '+frequency+' Hz: '+result);
     }
+    await page.fill('#metrics-reference','2025-02-15');
+    const row=(profile,id,published,measured,extra={})=>({
+      url:'https://www.tiktok.com/@'+profile+'/video/'+id,published,measured,source:'Exportação sintética',...extra
+    });
+    const data=[
+      row('xanndmusic',1234567890551,'2025-02-13T15:00:00Z','2025-02-14T15:00:00Z',{views:800,shares:12,sound_id:'66666'}),
+      row('xanndmusic',1234567890552,'2025-02-10T15:00:00Z','2025-02-11T15:00:00Z',{views:400,shares:5,sound_id:'77777'}),
+      row('outraconta',1234567890553,'2025-02-11','2025-02-12',{views:150,shares:8,saves:1,sound_id:'66666'}),
+      row('outrorecorte',1234567890554,'2025-01-31','2025-02-03',{shares:700}),
+      row('tocou',1234567890555,'2025-02-13','2025-02-14',{shares:0,sound_id:'66666'}),
+      {url:'https://www.tiktok.com.example.org/@falso/video/1234567890555',shares:9999}
+    ];
+    data.push(data[0]);
+    await page.locator('#metrics-file').setInputFiles({name:'medicoes.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await page.locator('#metrics-status').filter({hasText:'5 novas · 1 repetidas ignoradas · 1 inválidas'}).waitFor();
+    assert.match(await page.locator('#metrics-results > li').first().textContent(),/@xanndmusic · 17/);
+    assert.match(await page.locator('#sound-results > li').first().textContent(),/66666 · 3 perfis/);
+    assert.match(await page.locator('#test-results').textContent(),/Visualizações: 800 · mediana anterior: 400/);
+    await page.selectOption('#metrics-key','saves');
+    await page.locator('#metrics-filters button').click();
+    assert.equal(await page.locator('#metrics-results > li').count(),1);
+    assert.match(await page.locator('#metrics-results').textContent(),/@outraconta · 1/);
+    await page.selectOption('#metrics-key','shares');
+    await page.selectOption('#metrics-period','1');
+    await page.locator('#metrics-filters button').click();
+    assert.match(await page.locator('#metrics-results').textContent(),/@outrorecorte · 700/);
+    const csv='url;published;measured;source;shares;sound_id\r\nhttps://www.tiktok.com/@csv/video/1234567890556;2025-02-13;2025-02-14;"Planilha; conferida";19;66666';
+    await page.locator('#metrics-file').setInputFiles({name:'medicoes.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+    await page.locator('#metrics-status').filter({hasText:'1 novas'}).waitFor();
+    await page.reload();await page.fill('#metrics-reference','2025-02-15');
+    await page.locator('#metrics-filters button').click();
+    assert.match(await page.locator('#metrics-results > li').first().textContent(),/@csv · 19/);
+    await page.selectOption('#metrics-mode','sound');await page.locator('#metrics-filters button').click();
+    assert.match(await page.locator('#metrics-results > li').first().textContent(),/66666 · 39/);
+    await page.locator('#marker-file').setInputFiles({name:'teste.wav',mimeType:'audio/wav',buffer:wav(80)});
+    await page.click('#marker-analyze');
+    await page.locator('#marker-status').filter({hasText:'Nenhuma entrada de grave detectada'}).waitFor();
+    await page.locator('#marker-file').setInputFiles({name:'entrada.wav',mimeType:'audio/wav',buffer:wav(80,8,3)});
+    await page.click('#marker-analyze');
+    await page.locator('#marker-results').filter({hasText:'Entrada de grave sugerida'}).waitFor();
+    assert.match(await page.locator('#marker-results').textContent(),/0:0[23]\./);
+    await page.click('#marker-vocal');
+    await page.locator('#marker-results').filter({hasText:'Vocal confirmado ao ouvir'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'layout móvel sem overflow');
     assert.deepEqual(errors,[]);
     await page.goto(base+'/index.html');

@@ -91,3 +91,24 @@ O deploy existente continua copiando os mesmos quatro arquivos; nenhuma dependê
 8. Selecione um arquivo de áudio autorizado, clique em analisar e confira duração, nível e índice de graves; gênero e vocal devem permanecer indeterminados. Teste novamente a captura da aba, exportação/importação e os links da versão anterior.
 
 *Não expor arquivos de áudio, identificadores privados ou segredos em um repositório público.*
+
+## Pesquisa e testes por data
+
+O painel usa medições da Biblioteca ou de arquivo CSV/JSON. O modelo informa
+as colunas: URL oficial do post (link completo), publicação, coleta, fonte,
+ID opcional do som, nome e contagens. Campos de contagem vazios ficam
+indisponíveis; zero é aceito apenas quando informado. Duplicatas de vídeo/data
+de coleta são ignoradas. Nada é coletado automaticamente, enviado ou publicado.
+
+A data de referência usa o fuso de Brasília e define três recortes exclusivos,
+contando hoje como primeiro dia. O top 10 soma a última observação elegível de
+cada vídeo. Não mede ganho de interações durante o recorte. Os detalhes mostram
+links, fontes e datas. A referência do som é o ID numérico informado na fonte,
+nunca só o título. O rastreador conta perfis distintos da amostra.
+
+Para o comparativo de @xanndmusic, informe data e hora com fuso explícito, por
+exemplo `2026-01-05T18:00:00-03:00`, para publicação e coleta. O painel aceita
+23–25 h, escolhe por vídeo a coleta mais próxima de 24 h e compara o post mais
+recente com a mediana dos anteriores. O marcador local estima mudanças na energia
+de graves; a detecção de vocal e a confirmação do drop são feitas ao ouvir.
+Os pontos podem ser exportados em JSON sem exportar o áudio.

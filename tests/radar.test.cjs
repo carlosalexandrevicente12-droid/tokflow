@@ -25,7 +25,7 @@ async function runTests(source,html,URLImpl){
   const mockFetch=async url=>{if(fetchFail)throw Error('CORS');if(!url.startsWith('https://www.tiktok.com/oembed?url='))throw Error('Fonte inválida');return {ok:true,json:async()=>({provider_name:'TikTok',title:'<script>teste</script>',author_name:'Criador de teste'})};};
   const openedUrls=[];
   const mockWindow={addEventListener(){},TokFlowNative:{openTikTok(url){openedUrls.push(url);}}};
-  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);\s*$/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,buildTikTokSearchUrl,explore,openTikTokUrl,registerNativeSong,tracks};})();');
+  const instrumented=source.replace('(function () {','return (function () {').replace(/\}\)\(\);(?=\s*\/\* Rankings)/,'return {officialVideo,officialSearch,normalizePost,daily,recommendations,chartScale,validDuration,normalizeImport,parseCsv,csvCell,importPosts,saveTrack,render,buildTikTokSearchUrl,explore,openTikTokUrl,registerNativeSong,tracks};})();');
   const api=new Function('document','window','localStorage','Option','URL','fetch','AbortController','setTimeout','clearTimeout',instrumented)(doc,mockWindow,local,Opt,mockURL,mockFetch,class{abort(){}},()=>0,()=>{});
   check(nodes.get('suggestions').textContent.includes('Dados insuficientes'),'estado inicial');
   check(api.officialVideo('https://www.tiktok.com/@x/video/1234567890?foo=1').id==='1234567890','URL oficial');
