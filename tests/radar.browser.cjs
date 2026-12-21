@@ -110,6 +110,41 @@ async function main(){
     assert.match(await page.locator('#metrics-results > li').first().textContent(),/@csv · 19/);
     await page.selectOption('#metrics-mode','sound');await page.locator('#metrics-filters button').click();
     assert.match(await page.locator('#metrics-results > li').first().textContent(),/66666 · 39/);
+    const basePosts=['xanndmusic','outraconta'].flatMap((profile,j)=>[0,1,2].map(i=>row(profile,1234567890700+j*10+i,'2025-02-10','2025-02-11',{views:100,shares:2,saves:1})));
+    await page.locator('#metrics-file').setInputFiles({name:'base.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(basePosts))});
+    await page.locator('#metrics-status').filter({hasText:'6 novas'}).waitFor();
+    assert.match(await page.locator('#curation-results').textContent(),/Áudio a conferir/);
+    async function review(id,{topic='music',kind='original',audio=false,bpm='122'}={}){
+      await page.selectOption('#curation-post',String(id));
+      await page.selectOption('#curation-topic',topic);
+      await page.selectOption('#curation-kind',kind);
+      if(audio){
+        await page.selectOption('#curation-style','fit');
+        await page.selectOption('#curation-vocal','yes');
+        await page.selectOption('#curation-bass','yes');
+        await page.fill('#curation-bpm',bpm);
+      }
+      await page.locator('#curation-review button[type=submit]').click();
+    }
+    for(const id of [700,701,702,710,711,712])await review(1234567890000+id);
+    await review(1234567890555,{topic:'other'});
+    await review(1234567890556,{kind:'repost'});
+    await review(1234567890551,{audio:true});
+    await page.selectOption('#curation-filter','observe');
+    assert.match(await page.locator('#curation-results').textContent(),/66666 · Em observação/);
+    await review(1234567890553);
+    await page.selectOption('#curation-filter','candidate');
+    const qualified=page.locator('#curation-results > li');
+    assert.equal(await qualified.count(),1);
+    assert.match(await qualified.textContent(),/66666 · Candidata a teste.*2 perfis acima da régua/s);
+    await page.reload();
+    await page.fill('#metrics-reference','2025-02-15');
+    await page.locator('#metrics-filters button').click();
+    await page.selectOption('#curation-filter','candidate');
+    assert.match(await qualified.textContent(),/66666 · Candidata a teste/);
+    await review(1234567890551,{audio:true,bpm:'130'});
+    await page.selectOption('#curation-filter','excluded');
+    assert.match(await page.locator('#curation-results').textContent(),/66666 · Fora do perfil/);
     await page.locator('#marker-file').setInputFiles({name:'teste.wav',mimeType:'audio/wav',buffer:wav(80)});
     await page.click('#marker-analyze');
     await page.locator('#marker-status').filter({hasText:'Nenhuma entrada de grave detectada'}).waitFor();
